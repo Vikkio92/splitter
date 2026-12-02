@@ -606,6 +606,26 @@
     if (kind) return editPay(pid, kind);
   }
 
+  // A pay button: pay now in the app, or copy the link to send to someone else who's paying for you.
+  // Both run straight from the tap in the sheet (phones only open a page or copy from a tap).
+  function payLinkSheet(kind, to, cents) {
+    const link = kind === "monzo" ? monzoLink(to, cents) : revolutLink(to, cents);
+    if (!link) return;
+    const app = PAY_APPS[kind].name;
+    return sheet({
+      title: "Pay " + personName(to) + " " + money(cents),
+      text: "Pay now in " + app + ", or copy the link and send it to whoever's paying for you.",
+      buttons: [
+        { label: "Share payment link", value: true, stay: true, run: () => VV.copy(link).then((ok) => {
+          if (ok) { if (closeSheet) closeSheet(true); return toast("Payment link copied"); }
+          $("#mLink").textContent = link; $("#mLink").hidden = false;   // couldn't copy: show it to press and hold
+          toast("Press and hold the link to copy it");
+        }) },
+        { label: "Pay directly", value: true, kind: "primary", run: () => window.open(link, "_blank", "noopener") },
+      ],
+    });
+  }
+
   const DELETE = {};   // the sheet's Delete button (can't be confused with anything typed)
   // Set a person's Monzo.me or Revolut.me username: admins for anyone, everyone else for themselves.
   async function editPay(pid, kind, typed) {
@@ -1798,8 +1818,8 @@
           r.transfers.filter((t) => t.from === who).map((t) => {
             const to = state.people[t.to] || {}, links = [["monzo", monzoLink(t.to, t.amt)], ["revolut", revolutLink(t.to, t.amt)]].filter((l) => l[1]);
             return '<div class="to">' + avatar(t.to, true) + "to " + esc(personName(t.to)) + "<b>" + money(t.amt) + "</b></div>" +
-              links.map(([k, link]) => '<a class="btn pay ' + k + '" href="' + esc(link) + '" target="_blank" rel="noopener">Pay on ' + PAY_APPS[k].name +
-                " · @" + esc(to[k]) + "</a>").join("") +
+              links.map(([k, link]) => '<button class="btn pay ' + k + '" data-act="payLink" data-k="' + k + '" data-to="' + esc(t.to) + '" data-amt="' + t.amt +
+                '">Pay on ' + PAY_APPS[k].name + " · @" + esc(to[k]) + "</button>").join("") +
               (links.length ? '<div class="pay-note">' + (links.length > 1 ? "Your app" : PAY_APPS[links[0][0]].name) +
                 " will show who you’re paying: check it’s " + esc(personName(t.to)) + ".</div>" : "");
           }).join("") +
@@ -2078,6 +2098,7 @@
       }
       case "monzo": return editPayLinks(id);
       case "addMyMonzo": return editPayLinks(myself());
+      case "payLink": return payLinkSheet(b.dataset.k, b.dataset.to, +b.dataset.amt);
       case "unlink":
         if (!(await ask("Unlink " + personName(id) + "?", "The phone that picked this name is released, so the right person can pick it.", "Unlink"))) return;
         return write({ ["claims/" + id]: null, ["devices/" + claimedBy(id)]: null });
