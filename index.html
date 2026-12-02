@@ -281,6 +281,8 @@
           ...(u && SAFE_ID.test(String(u.in || "")) ? { in: String(u.in) } : {}) })),
       })),
       claims: cleanMap(v.claims), devices: cleanMap(v.devices),
+      // pay for me: payfor[asker] = { by: payer, ok: true once the payer says yes }
+      payfor: cleanMap(v.payfor, (q) => (q && SAFE_ID.test(String(q.by || "")) ? (q.ok === true ? { by: String(q.by), ok: true } : { by: String(q.by) }) : {})),
     };
   }
   function sorted(map) {
@@ -1277,11 +1279,29 @@
     const net = {};
     people.forEach((p) => { net[p.id] = share[p.id] - paid[p.id]; });
 
+    // Pay for me: on a locked bill, someone who owes can have someone else who owes pay their part too.
+    // A confirmed request moves the asker's amount onto their payer (following a chain: C → B → A means A pays
+    // for all three; a loop counts for nothing). net stays each person's own amount; due is what they pay.
+    const due = Object.assign({}, net), payer = {}, covers = {};
+    people.forEach((p) => { covers[p.id] = []; });
+    if (state.meta.locked) {
+      const pf = state.payfor || {};
+      const next = (id) => { const q = pf[id]; return q && q.ok === true && q.by !== id && own(net, q.by) && net[id] > 0 && net[q.by] > 0 ? q.by : null; };
+      people.forEach((p) => {
+        const seen = new Set([p.id]);
+        let at = p.id, nx;
+        while ((nx = next(at)) && !seen.has(nx)) { seen.add(nx); at = nx; }
+        if (at === p.id || next(at)) return;   // nobody pays for them, or a loop
+        payer[p.id] = at; covers[at].push(p.id);
+        due[at] += net[p.id]; due[p.id] = 0;
+      });
+    }
+
     const transfers = [];
     if (paidTotal === assignedC && unassigned === 0 && !over.length) {
       const debt = [], cred = [];
       people.forEach((p) => {
-        if (net[p.id] > 0) debt.push({ id: p.id, v: net[p.id] });
+        if (due[p.id] > 0) debt.push({ id: p.id, v: due[p.id] });
         else if (net[p.id] < 0) cred.push({ id: p.id, v: -net[p.id] });
       });
       debt.sort((a, b) => b.v - a.v);
@@ -1301,7 +1321,7 @@
     const balanced = totalC > 0 && unassigned === 0 && !over.length && paidTotal === assignedC && (billC === null || billC === totalC);
     return {
       people, subtotalC, serviceC: totalC - subtotalC, totalC, unassignedC: Math.round(unassignedWithService),
-      share, svc, paid, payLines, paidTotal, net, transfers, lines, billC, assignedC, over, unclaimed, balanced,
+      share, svc, paid, payLines, paidTotal, net, due, payer, covers, transfers, lines, billC, assignedC, over, unclaimed, balanced,
     };
   }
 
@@ -1702,6 +1722,43 @@
     return myself() || (first && first.id);
   }
 
+  // ---------- pay for me ----------
+  // On a shared, locked bill that adds up, someone who owes can ask someone else who owes to pay their part:
+  // payfor[asker] = { by } is the request, and the payer adds ok: true to say yes. compute() then moves the asker's
+  // amount onto the payer. A request counts while both are on the bill and the asker still owes.
+  function payForOn() { return !!billId && !!state.meta.locked && !!last && last.balanced; }
+  function payFor(id) {
+    const q = (state.payfor || {})[id];
+    return q && q.by && q.by !== id && state.people[q.by] && last && last.net[id] > 0 ? q : null;
+  }
+  function askedOf(pid) { return Object.keys(state.payfor || {}).filter((a) => { const q = payFor(a); return q && q.by === pid && !q.ok; }); }
+  // who could be asked: anyone else who owes, isn't being paid for, and hasn't asked them in turn
+  function payForCandidates(pid) {
+    const r = last;
+    return r.people.map((p) => p.id).filter((id) => id !== pid && r.net[id] > 0 && !r.payer[id] && (payFor(id) || {}).by !== pid);
+  }
+  // " (for B and C)" after the name of someone paying for others, wherever transfers are listed
+  function forWho(id, plain) {
+    const c = last && last.covers[id];
+    if (!c || !c.length) return "";
+    const t = " (for " + (plain ? personName(id) : esc(personName(id))) + " and " + (plain ? namesList(c) : esc(namesList(c))) + ")";
+    return plain ? t : ' <span class="pf-for">' + t.trim() + "</span>";
+  }
+  function namesList(ids) { const n = ids.map(personName); return n.length < 2 ? n.join("") : n.slice(0, -1).join(", ") + " and " + n[n.length - 1]; }
+  // A word when what someone else did changes this phone's pay-for-me: a request in, a yes, a no.
+  let pfLast = null, pfOwn = 0;
+  function payForNews() {
+    const me = myself(), key = currentId() + "|" + me;
+    if (!payForOn() || !me) { pfLast = null; return; }
+    const out = payFor(me), now = { key, out: out ? out.by + (out.ok ? "+" : "") : "", asks: askedOf(me) };
+    const was = pfLast; pfLast = now;
+    if (!was || was.key !== key || Date.now() - pfOwn < 4000) return;   // a bill just opened, or this phone's own change
+    now.asks.filter((a) => !was.asks.includes(a)).forEach((a) => toast(personName(a) + " asked you to pay their share"));
+    const by = (s) => personName(s.replace("+", ""));
+    if (now.out.endsWith("+") && !was.out.endsWith("+")) toast(by(now.out) + " will pay for you");
+    else if (!now.out && was.out) toast(was.out.endsWith("+") ? by(was.out) + " stopped paying for you" : by(was.out) + " can’t pay for you this time");
+  }
+
   function renderReceipt() {
     const box = $("#receipt");
     const locked = loaded && !!state.meta.locked;
@@ -1723,11 +1780,32 @@
     else {
       const you = who === me;
       const name = esc(personName(who)), net = r.net[who];
+      // someone asked them to pay their share: yes or no
+      if (payForOn() && net > 0 && !r.payer[who]) askedOf(who).forEach((a) => {
+        const an = esc(personName(a));
+        h += '<div class="banner pf-req"><div class="lead">' + avatar(a, true) + an + " asked " + (you ? "you" : name) + " to pay their share</div>" +
+          '<div class="amt">' + money(r.net[a]) + "</div>" +
+          '<div class="pay-note">Say yes and ' + (you ? "you pay " : name + " pays ") + money(r.due[who] + r.net[a]) + " in all, " + an + "’s share included.</div>" +
+          ((you || admin) ? '<div class="actions"><button class="btn dark" data-act="declinePayFor" data-p="' + a + '">Not this time</button>' +
+            '<button class="btn pf-yes" data-act="acceptPayFor" data-p="' + a + '">Pay for ' + an + "</button></div>" : "") + "</div>";
+      });
       if (!r.balanced) {
         h += '<div class="banner settled"><div class="lead">' + (you ? "Your" : name + "'s") + ' share so far</div><div class="amt">' + money(r.share[who]) +
           "</div>What to pay, and to whom, shows once the bill adds up.</div>";
+      } else if (net > 0 && r.payer[who]) {
+        // someone else is paying for them
+        const by = r.payer[who], byName = esc(personName(by)), q = payFor(who);
+        h += '<div class="banner owed"><div class="lead">' + byName + " will pay for " + (you ? "you" : name) + '</div><div class="amt">' + money(net) + "</div>" +
+          '<div class="to">' + avatar(by, true) + (you ? "Your" : name + "'s") + " share is in what " + byName + " pays. Nothing for " + (you ? "you" : name) + " to pay.</div>" +
+          (q && q.by !== by ? '<div class="pay-note">Through ' + esc(personName(q.by)) + ", who " + byName + " is paying for too.</div>" : "") +
+          (q && (you || admin) ? '<div class="actions"><button class="btn dark" data-act="cancelPayFor">Pay for ' + (you ? "myself" : name) + " instead</button></div>" : "") + "</div>";
       } else if (net > 0) {
-        h += '<div class="banner owe"><div class="lead">' + (you ? "You need" : name + " needs") + ' to pay</div><div class="amt">' + money(net) + "</div>" +
+        const covers = r.covers[who], pay = r.due[who], q = payFor(who), pending = q && !q.ok;
+        const cands = payForOn() && (you || admin) && !q ? payForCandidates(who) : [];
+        h += '<div class="banner owe"><div class="lead">' + (covers.length ? (you ? "You're paying for you and " : name + " is paying for " + name + " and ") + esc(namesList(covers)) :
+          (you ? "You need" : name + " needs") + " to pay") + '</div><div class="amt">' + money(pay) + "</div>" +
+          (covers.length ? '<div class="to">' + avatar(who, true) + (you ? "Your share" : name + "'s share") + "<b>" + money(net) + "</b></div>" +
+            covers.map((c) => '<div class="to">' + avatar(c, true) + esc(personName(c)) + "’s share<b>" + money(r.net[c]) + "</b></div>").join("") : "") +
           r.transfers.filter((t) => t.from === who).map((t) => {
             const to = state.people[t.to] || {}, links = [["monzo", monzoLink(t.to, t.amt)], ["revolut", revolutLink(t.to, t.amt)]].filter((l) => l[1]);
             return '<div class="to">' + avatar(t.to, true) + "to " + esc(personName(t.to)) + "<b>" + money(t.amt) + "</b></div>" +
@@ -1735,11 +1813,17 @@
                 " · @" + esc(to[k]) + "</a>").join("") +
               (links.length ? '<div class="pay-note">' + (links.length > 1 ? "Your app" : PAY_APPS[links[0][0]].name) +
                 " will show who you’re paying: check it’s " + esc(personName(t.to)) + ".</div>" : "");
-          }).join("") + "</div>";
+          }).join("") +
+          (pending ? '<div class="pf-wait">' + avatar(q.by, true) + "Waiting for " + esc(personName(q.by)) + " to say yes to paying for " + (you ? "you" : name) + "</div>" +
+            ((you || admin) ? '<div class="actions"><button class="btn dark" data-act="cancelPayFor">Cancel request</button></div>' : "") : "") +
+          (cands.length ? '<button class="btn dark pf-ask" data-act="askPayFor">' + (cands.length === 1 ? "Ask " + esc(personName(cands[0])) : "Ask someone") +
+            " to pay for " + (you ? "me" : name) + "</button>" : "") +
+          ((you || admin) ? covers.filter((c) => (payFor(c) || {}).by === who).map((c) =>
+            '<button class="btn dark pf-ask" data-act="stopPayFor" data-p="' + c + '">Stop paying for ' + esc(personName(c)) + "</button>").join("") : "") + "</div>";
       } else if (net < 0) {
         const canAdd = you && !payApps(who) && (billId ? !!meId() : true);
         h += '<div class="banner owed"><div class="lead">' + (you ? "You're" : name + " is") + ' owed</div><div class="amt">' + money(-net) + "</div>" +
-          r.transfers.filter((t) => t.to === who).map((t) => '<div class="to">' + avatar(t.from, true) + "from " + esc(personName(t.from)) + "<b>" + money(t.amt) + "</b></div>").join("") +
+          r.transfers.filter((t) => t.to === who).map((t) => '<div class="to">' + avatar(t.from, true) + "<span>from " + esc(personName(t.from)) + forWho(t.from) + "</span><b>" + money(t.amt) + "</b></div>").join("") +
           (canAdd ? '<button class="btn pay" data-act="addMyMonzo">Add your Monzo or Revolut so they can pay you in one tap</button>' : "") + "</div>";
       } else {
         h += '<div class="banner settled"><div class="lead">' + (you ? "You're" : name + " is") + ' all square</div><div class="amt">' + money(0) + "</div>Nothing to pay or collect.</div>";
@@ -1758,8 +1842,11 @@
       r.payLines[who].forEach((p) => {
         h += '<span class="muted">Already paid' + (p.note ? " · " + esc(p.note) : "") + "</span><span>−" + money(p.c) + "</span>";
       });
-      h += '<span class="sep"></span><span class="big">' + (net > 0 ? "To pay" : net < 0 ? "To receive" : "Balance") +
-        '</span><span class="big">' + money(Math.abs(net)) + "</span></div>";
+      // pay for me: the shares they're paying for, or who's paying theirs
+      r.covers[who].forEach((c) => { h += '<span class="muted">+ ' + esc(personName(c)) + "’s share</span><span>" + money(r.net[c]) + "</span>"; });
+      const end = r.payer[who] ? esc(personName(r.payer[who])) + " pays" : net > 0 ? "To pay" : net < 0 ? "To receive" : "Balance";
+      h += '<span class="sep"></span><span class="big">' + end +
+        '</span><span class="big">' + money(r.payer[who] ? net : Math.abs(net > 0 ? r.due[who] : net)) + "</span></div>";
       h += '<div class="actions"><button class="btn dark" data-act="shareReceipt">' + ICON.share + "Share receipt</button>" +
         (you && billId && !isAdmin ? '<button class="btn dark" data-act="addMyMonzo">' + (payApps(who) ? '<span class="tk"></span>' : "") + "Pay links</button>" : "") + "</div>";
     }
@@ -1774,6 +1861,7 @@
     box._sig = sig; box._amt = amt && amt.textContent;
     $("#receiptWho").value = who || "";
     $("#receiptWho").disabled = !admin && !!meId();
+    payForNews();
   }
 
   function receiptText(who) {
@@ -1784,14 +1872,16 @@
     });
     t += "Share incl. " + num(state.meta.service) + "% service: " + money(r.share[who]) + "\n";
     if (r.paid[who]) t += "Already paid: " + money(r.paid[who]) + "\n";
+    r.covers[who].forEach((c) => { t += "+ " + personName(c) + "’s share: " + money(r.net[c]) + "\n"; });
     t += "\n";
-    if (net > 0) r.transfers.filter((x) => x.from === who).forEach((x) => {
-      t += "Pay " + personName(x.to) + " " + money(x.amt) + "\n";
+    if (net > 0 && r.payer[who]) t += personName(r.payer[who]) + " is paying your share.";
+    else if (net > 0) r.transfers.filter((x) => x.from === who).forEach((x) => {
+      t += "Pay " + personName(x.to) + " " + money(x.amt) + (r.covers[who].length ? " (for you and " + namesList(r.covers[who]) + ")" : "") + "\n";
       const m = monzoLink(x.to, x.amt), rv = revolutLink(x.to, x.amt);
       if (m) t += "Monzo: " + m + "\n";
       if (rv) t += "Revolut: " + rv + "\n";
     });
-    else if (net < 0) r.transfers.filter((x) => x.to === who).forEach((x) => { t += personName(x.from) + " pays you " + money(x.amt) + "\n"; });
+    else if (net < 0) r.transfers.filter((x) => x.to === who).forEach((x) => { t += personName(x.from) + forWho(x.from, true) + " pays you " + money(x.amt) + "\n"; });
     else t += "All square.";
     return t.trim();
   }
@@ -1907,7 +1997,7 @@
 
     if (r.transfers.length) {
       h += '<div class="subhead">Who pays whom</div>' + r.transfers.map((t) =>
-        '<div class="transfer">' + avatar(t.from, true) + esc(personName(t.from)) + ICON.arrow + avatar(t.to, true) + esc(personName(t.to)) +
+        '<div class="transfer">' + avatar(t.from, true) + "<span>" + esc(personName(t.from)) + forWho(t.from) + "</span>" + ICON.arrow + avatar(t.to, true) + esc(personName(t.to)) +
         "<b>" + money(t.amt) + "</b></div>").join("");
     }
     const canLock = canAdmin() && !state.meta.locked, toFix = checks(r).filter((c) => c.ok === false).length;
@@ -1922,7 +2012,7 @@
     r.people.forEach((p) => { t += personName(p.id) + ": " + money(r.share[p.id]) + (r.paid[p.id] ? " (paid " + money(r.paid[p.id]) + ")" : "") + "\n"; });
     if (r.transfers.length) {
       t += "\n";
-      r.transfers.forEach((x) => { t += personName(x.from) + " → " + personName(x.to) + ": " + money(x.amt) + "\n"; });
+      r.transfers.forEach((x) => { t += personName(x.from) + forWho(x.from, true) + " → " + personName(x.to) + ": " + money(x.amt) + "\n"; });
     }
     return t.trim();
   }
@@ -2137,6 +2227,43 @@
       }
       case "share": return shareText(summaryText());
       case "shareReceipt": return shareText(receiptText(receiptPerson()));
+      // pay for me (see payFor): the asker's phone writes { by }, the payer's adds ok
+      case "askPayFor": {
+        const who = receiptPerson(), cands = payForOn() ? payForCandidates(who) : [];
+        if (!who || !cands.length) return;
+        const you = who === myself();
+        const by = await sheet({
+          title: "Who’s paying for " + (you ? "you" : personName(who)) + "?",
+          text: "They get a request on their phone. Once they say yes, " + (you ? "your" : personName(who) + "’s") + " share (" + money(last.net[who]) +
+            ") is added to what they pay, in one payment.",
+          buttons: cands.map((id) => ({ label: "Ask " + personName(id), value: id })).concat([{ label: "Cancel", value: null }]),
+        });
+        if (!by || !payForOn() || !payForCandidates(who).includes(by)) return;
+        pfOwn = Date.now();
+        return write({ ["payfor/" + who]: { by } }, "Couldn’t send the request. Check you’re online.");
+      }
+      case "cancelPayFor": {
+        const who = receiptPerson(), q = payFor(who);
+        if (!q) return;
+        if (q.ok && !(await ask("Pay for " + (who === myself() ? "yourself" : personName(who)) + " instead?",
+          personName(q.by) + " stops paying " + (who === myself() ? "your" : personName(who) + "’s") + " share and it goes back to " + (who === myself() ? "you" : personName(who)) + ".", "Pay instead"))) return;
+        pfOwn = Date.now();
+        return write({ ["payfor/" + who]: null });
+      }
+      case "acceptPayFor": case "declinePayFor": {
+        const a = b.dataset.p, q = payFor(a);
+        if (!q || q.ok) return;
+        pfOwn = Date.now();
+        if (b.dataset.act === "acceptPayFor") toast("You're paying for " + personName(a) + " too");
+        return write(b.dataset.act === "acceptPayFor" ? { ["payfor/" + a + "/ok"]: true } : { ["payfor/" + a]: null });
+      }
+      case "stopPayFor": {
+        const a = b.dataset.p, q = payFor(a);
+        if (!q || !q.ok) return;
+        if (!(await ask("Stop paying for " + personName(a) + "?", personName(a) + "’s share (" + money(last.net[a]) + ") goes back to them to pay.", "Stop"))) return;
+        pfOwn = Date.now();
+        return write({ ["payfor/" + a]: null });
+      }
       case "lock": {
         const r = last, rem = r.assignedC - r.paidTotal;
         const bad = checks(r).filter((c) => c.ok === false);
