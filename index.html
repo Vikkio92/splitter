@@ -1075,22 +1075,12 @@
         if (name === null || !name.trim()) return;
         write({ "meta/name": name.trim() });
       }
-      const meRow = sorted(state.people).find((p) => /^\s*me\s*$/i.test(p.name || ""));
-      if (meRow) {
-        const name = await sheet({
-          title: "What's your name?", text: "Your friends will see it on the bill.",
-          input: { placeholder: "Your name", max: 40 },
-          buttons: [{ label: "Cancel", value: null }, { label: "Continue", value: true, kind: "primary" }],
-        });
-        if (name === null) return;
-        if (name.trim()) write({ ["people/" + meRow.id + "/name"]: name.trim() });
-      }
       const people = sorted(state.people), names = people.map((p) => String(p.name || "").trim());
       if (people.length < 2) return info("Add everyone first", "Add everyone at the table under People before sharing. Only you can add people.");
       if (names.some((n) => !n)) return info("Some people have no name", "Give every person a name before sharing, so everyone can find themselves.");
       const dupe = names.find((n, i) => names.findIndex((m) => m.toLowerCase() === n.toLowerCase()) !== i);
       if (dupe) return info("Two people are called " + dupe, "Use different names so everyone can find themselves.");
-      let me = myself() || (meRow && meRow.id);
+      let me = myself();
       if (!me) {
         me = await askWhoYouAre();
         if (!me) return;
@@ -1145,8 +1135,7 @@
     return sheet({ title, text, link: url, buttons });
   }
   function copy(text, then) {
-    if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => { toast("Copied"); if (then) then(); }, () => toast("Press and hold the link to copy it"));
-    else toast("Press and hold the link to copy it");
+    VV.copy(text).then((ok) => { if (!ok) return toast("Press and hold the link to copy it"); toast("Copied"); if (then) then(); });
   }
   // Copy link in a sheet: once it's copied the sheet closes, so "Link copied" is what you see. If it can't be copied,
   // the sheet stays, with the link there to press and hold.

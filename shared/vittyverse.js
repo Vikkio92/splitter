@@ -9,6 +9,7 @@
 // - Every bottom sheet (.sheet) swipes down to close, in every app.
 // - A list row can carry one action (Delete, say) that a swipe to the left uncovers: VV.swipe(row, label, fn).
 // - A button pressed over and over (play and pause) acts as the finger lifts, not on the late click: VV.press(el, fn).
+// - Copying (VV.copy(text)) works with one tap everywhere, even where the clipboard API is refused.
 // - Opening an app shows its splash (.vv-splash: the icon's mark on the icon's colour, the name and its line) for
 //   about a second, once per launch; a reload in the same session goes straight in.
 // Exposed as window.VV for the apps: VV.swap(update), VV.dismiss(el, done), VV.keep(el), VV.noZoom(doc).
@@ -100,6 +101,26 @@
     if (!el) return;
     clearTimeout(el._vvLeave);
     el.classList.remove("leaving");
+  }
+
+  // ---------- copy to the clipboard ----------
+  // One tap copies, wherever the app runs. The clipboard API is refused in some places (an embedded browser, a page
+  // that isn't focused, an older iOS), so the text is first copied the old way, from a hidden field, while the tap
+  // still counts; the API is only the fallback. Resolves true once it's copied, false if nothing could copy it.
+  function copy(text) {
+    text = String(text == null ? "" : text);
+    const was = document.activeElement, ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");   // no keyboard on iOS
+    ta.style.cssText = "position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px;pointer-events:none;";
+    document.body.appendChild(ta);
+    let ok = false;
+    try { ta.focus({ preventScroll: true }); ta.select(); ta.setSelectionRange(0, text.length); ok = document.execCommand("copy"); } catch (e) { ok = false; }
+    ta.remove();
+    if (was && was.focus) try { was.focus({ preventScroll: true }); } catch (e) {}
+    if (ok) return Promise.resolve(true);
+    if (!navigator.clipboard || !navigator.clipboard.writeText) return Promise.resolve(false);
+    return navigator.clipboard.writeText(text).then(() => true, () => false);
   }
 
   // ---------- floating tab bar: one pill that glides between tabs ----------
@@ -475,5 +496,5 @@
     return ring;
   }
 
-  window.VV = { swap, dismiss, keep, noZoom, reduced, themeControl, setTheme, isDark, logo: () => LOGO, mark: () => MARK, madeWith, enter, flash, pulse, pullToRefresh, hold, press, swipe, state };
+  window.VV = { copy, swap, dismiss, keep, noZoom, reduced, themeControl, setTheme, isDark, logo: () => LOGO, mark: () => MARK, madeWith, enter, flash, pulse, pullToRefresh, hold, press, swipe, state };
 })();
