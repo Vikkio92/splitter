@@ -2223,8 +2223,8 @@
         const you = who === myself();
         const by = await sheet({
           title: "Who’s paying for " + (you ? "you" : personName(who)) + "?",
-          text: "They get a request on their phone. Once they say yes, " + (you ? "your" : personName(who) + "’s") + " share (" + money(last.net[who]) +
-            ") is added to what they pay, in one payment.",
+          text: "They get a request on their phone. If they accept, they pay " + (you ? "your" : personName(who) + "’s") +
+            " whole share of the bill and " + (you ? "you don't" : personName(who) + " doesn't") + " need to do anything else.",
           buttons: cands.map((id) => ({ label: "Ask " + personName(id), value: id })).concat([{ label: "Cancel", value: null }]),
         });
         if (!by || !payForOn() || !payForCandidates(who).includes(by)) return;
