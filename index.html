@@ -1808,11 +1808,14 @@
       const mineN = me && units[me] && units[me].n > 0 ? units[me].n : 0;
       const box = row.querySelector('[data-act="claim"]');
       const part = me ? portionOf(it, me) : [0, 1], partText = portionText(part);
-      box.textContent = partText;
+      // the admin's view of an item that's all claimed by others: a grey tick, so it reads as done (tapping still shares it)
+      const taken = !part[0] && canAdmin() && !open && price(it.price) > 0 && q > 0 && claimed === q;
+      if (taken) box.innerHTML = ICON.check; else box.textContent = partText;
       box.classList.toggle("on", part[0] > 0);
+      box.classList.toggle("taken", taken);
       box.classList.toggle("frac", partText.length > 2);
       box.disabled = !canClaim();
-      box.setAttribute("aria-label", part[0] ? "Your share: " + partText + ", tap to change" : one && claimed ? "Tap if you shared this" : "Tap if you had this");
+      box.setAttribute("aria-label", part[0] ? "Your share: " + partText + ", tap to change" : taken ? "Claimed by others. Tap if you shared this" : one && claimed ? "Tap if you shared this" : "Tap if you had this");
       row.classList.toggle("ok", !open && price(it.price) > 0 && q > 0 && claimed === q);
       row.classList.toggle("unassigned", claimed > q);
       row.classList.toggle("missing", !open && claimed < q);   // still to be claimed: outlined
