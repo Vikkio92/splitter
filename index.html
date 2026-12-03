@@ -81,7 +81,7 @@
 
   <section id="home">
     <div class="home-hero">
-      <h1 class="large-title">Bills</h1>
+      <h1 class="large-title">Splitter<span class="dot-ino">.ino</span></h1>
       <button class="btn add primary" id="homeNew"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New bill</button>
       <button class="btn add" id="homeJoin"><svg class="i" viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/></svg>Join bill</button>
     </div>
@@ -124,6 +124,7 @@
     <p class="empty" id="itemsEmpty">Nothing yet. Add what was ordered.</p>
     <div id="items" data-sec="items"></div>
     <button class="btn add primary" id="addItem"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add new item</button>
+    <button class="btn add primary" id="doneBtn" hidden>I'm done</button>
   </section>
 
   <section class="card edit admin-card" id="paymentsCard" data-tab="payments">
@@ -285,6 +286,8 @@
       claims: cleanMap(v.claims), devices: cleanMap(v.devices),
       // pay for me: payfor[asker] = { by: payer, ok: true once the payer says yes }
       payfor: cleanMap(v.payfor, (q) => (q && SAFE_ID.test(String(q.by || "")) ? (q.ok === true ? { by: String(q.by), ok: true } : { by: String(q.by) }) : {})),
+      // I'm done: done[person] = true once a guest says they've claimed everything (cleared when they change a claim)
+      done: Object.fromEntries(Object.entries(cleanMap(v.done)).filter(([, x]) => x === true)),
     };
   }
   function sorted(map) {
@@ -353,6 +356,8 @@
       if (input) {
         inp.value = input.value || ""; inp.placeholder = input.placeholder || "";
         inp.autocapitalize = input.caps ? "characters" : "sentences";
+        inp.inputMode = input.numeric ? "numeric" : "text";   // a number pad
+        if (input.numeric) inp.pattern = "[0-9]*"; else inp.removeAttribute("pattern");
         if (input.max) inp.maxLength = input.max; else inp.removeAttribute("maxlength");
         inp.style.textTransform = input.caps ? "uppercase" : "";
       }
@@ -781,12 +786,19 @@
     return out;
   }
   const single = (it) => qty(it.qty) === 1;
+  // A single item shared by several people is split by shares: 1 each, unless someone claims more (press and hold the
+  // box): Audrey paying for her and Jack, who isn't on the app, takes 2 of the donation, so she pays 2/10 of it.
+  // A claim's n is its shares here (on a bigger item, n is how many of it).
+  function shareOf(it, x) { const u = (it.units || {})[x]; return u && u.n > 0 ? u.n : 1; }
   // How much of an item someone is paying for, as [numerator, denominator]: a single item shared three ways is 1/3,
   // and of a bigger one, each claim they're on counts its units over the people sharing it (1 of 2 pizzas, shared
   // with one other: 1/2).
   function portionOf(it, pid) {
     const u = it.units || {}, gcd = (a, b) => (b ? gcd(b, a % b) : a);
-    if (single(it)) { const all = sharersOf(it); return all.includes(pid) ? [1, all.length] : [0, 1]; }
+    if (single(it)) {   // by shares, not reduced: 2 of 10 says 2/10
+      const all = sharersOf(it);
+      return all.includes(pid) ? [shareOf(it, pid), all.reduce((t, x) => t + shareOf(it, x), 0)] : [0, 1];
+    }
     let num = 0, den = 1;
     claimsOf(it).forEach(({ n, who: group }) => {
       if (!group.includes(pid)) return;
@@ -848,7 +860,9 @@
     const it = state.items[id];
     if (!it || !pid) return;
     const u = (it.units || {})[pid], cur = u && u.n > 0 ? u.n : 0;
-    const base = "items/" + id + "/", rev = { [base + "rev"]: (it.rev || 0) + 1 };
+    // a guest who said "I'm done" and changes a claim isn't done any more
+    const undo = billId && pid === meId() && state.done[pid] ? { ["done/" + pid]: null } : {};
+    const base = "items/" + id + "/", rev = { [base + "rev"]: (it.rev || 0) + 1, ...undo };
     // sharing someone's claim you joined: a tap leaves it
     if (!cur && u && u.in) { splitOpen.delete(id); return write({ ...rev, [base + "units/" + pid]: null }); }
     const tickedBy = () => Object.keys(it.units || {}).filter((c) => c !== pid && ((it.units[c].with || {})[pid])).map(personName);
@@ -891,6 +905,41 @@
     if (next) { p[base + "units/" + pid + "/n"] = next; if (u && u.in) p[base + "units/" + pid + "/in"] = null; }
     else { p[base + "units/" + pid] = null; splitOpen.delete(id); }
     write(p, "Someone claimed this at the same moment. Check what's left and tap again");
+  }
+
+  // Press and hold the box (or, for the admin, a name under the item they're editing): how many shares of it are
+  // yours (theirs). 0 takes you off it.
+  async function claimShares(id, pid) {
+    const self = !pid;
+    if (self) {
+      if (billId && !meId()) return toast("Pick who you are first, at the top");
+      if (!billId && !myself()) return claimUnit(id, null);   // asks who you are first
+      pid = myself();
+    }
+    const it = state.items[id];
+    if (!it || !pid || !canClaim()) return;
+    if (!single(it)) return toast("Tap the box once for each one you had");
+    const on = sharersOf(it).includes(pid), now = on ? shareOf(it, pid) : 0;
+    const raw = await sheet({
+      title: self ? "How many shares are you claiming?" : "How many shares is " + personName(pid) + " claiming?",
+      text: (String(it.name || "").trim() || "This item") + " is split by shares, one each. Paying for someone who isn't on the app as well? " +
+        "Claim 2 (or more). 0 takes " + (self ? "you" : "them") + " off it.",
+      input: { value: String(now > 1 ? now : 2), placeholder: "e.g. 2", numeric: true, max: 2 },
+      buttons: [{ label: "Cancel", value: null }, { label: "Confirm", value: true, kind: "primary" }],
+    });
+    if (raw === null) return;
+    const t = String(raw).trim(), n = Number(t);
+    if (!/^[0-9]{1,2}$/.test(t)) return toast("Type a whole number, like 2");
+    const cur = state.items[id];
+    if (!cur) return;
+    if (n === (sharersOf(cur).includes(pid) ? shareOf(cur, pid) : 0)) return;
+    const undo = billId && pid === meId() && state.done[pid] ? { ["done/" + pid]: null } : {};
+    const base = "items/" + id + "/";
+    splitOpen.delete(id);
+    write({ [base + "rev"]: (cur.rev || 0) + 1, [base + "units/" + pid]: n ? { n } : null, ...undo }, "Someone changed this at the same moment. Try again");
+    const what = String(cur.name || "").trim() || "it";
+    toast(n ? (self ? "You have" : personName(pid) + " has") + " " + n + (n === 1 ? " share" : " shares") + " of " + what
+      : (self ? "You're" : personName(pid) + " is") + " off " + what);
   }
 
   // ---------- reading a receipt photo ----------
@@ -1304,6 +1353,18 @@
     });
     return out;
   }
+  // Pennies by shares (2 of 10 gets twice what 1 of 10 does), the odd ones to the biggest remainders; equal shares
+  // are exactly splitPennies.
+  function splitWeighted(c, who, wt, extra) {
+    if (who.every((id) => wt[id] === 1)) return splitPennies(c, who, extra);
+    const W = who.reduce((t, id) => t + wt[id], 0), out = {};
+    let left = c;
+    who.forEach((id) => { out[id] = Math.floor((c * wt[id]) / W); left -= out[id]; });
+    [...who].sort((a, b) => ((c * wt[b]) % W) - ((c * wt[a]) % W) || (extra[a] || 0) - (extra[b] || 0)).forEach((id) => {
+      if (left > 0) { out[id]++; extra[id] = (extra[id] || 0) + 1; left--; }
+    });
+    return out;
+  }
   function itemShare(c, n) { return n ? splitPennies(Math.round(c), Array.from({ length: n }, (_, i) => i), {}) : {}; }
 
   function compute() {
@@ -1327,11 +1388,12 @@
         if (single(it)) {
           const who = sharersOf(it).filter((id) => own(base, id));
           if (!who.length) { unassigned += unit; unassignedWithService += unit * f; unclaimed.push(name); return; }
-          const part = splitPennies(Math.round(unit), who, extra);
+          const wt = {}; who.forEach((id) => { wt[id] = shareOf(it, id); });
+          const of = who.reduce((t, id) => t + wt[id], 0), part = splitWeighted(Math.round(unit), who, wt, extra);
           who.forEach((id) => {
             base[id] += part[id];
             raw[id] += part[id] * f;
-            lines[id].push({ name, amt: part[id], n: who.length, q: 1, ns });
+            lines[id].push({ name, amt: part[id], n: who.length, q: 1, ns, w: wt[id], of });
           });
           return;
         }
@@ -1637,8 +1699,13 @@
       box.querySelector('[data-act="all"]').hidden = !(people.length > 1 && enabled && !all);
     }
     $("#itemsEmpty").hidden = shown.length > 0;
+    // A guest's I'm done: once they've claimed what they had. It turns into "You're done" (and back, if they change a claim).
+    const doneBtn = $("#doneBtn"), iAmDone = !!(myPerson && state.done[myPerson]);
+    doneBtn.hidden = !(guest && scan && myPerson && !state.meta.locked && shown.length);
+    doneBtn.classList.toggle("primary", !iAmDone);
+    doneBtn.replaceChildren(...(iAmDone ? [mk("span", "tk"), "You're done"] : ["I'm done"]));
     syncList($("#items"), shown,
-      () => el('<div class="item"><div class="item-row">' +
+      () => withHold(el('<div class="item"><div class="item-row">' +
         '<button class="claim" data-act="claim"></button>' +
         '<input class="name" data-f="name" placeholder="What was it?" autocomplete="off" maxlength="60">' +
         '<span class="name-text"></span><span class="who"></span>' +
@@ -1648,7 +1715,7 @@
         '<button class="icon-btn" data-act="editItem" aria-label="Edit">' + ICON.edit + "</button></div>" +
         '<div class="item-foot"><button class="btn split" data-act="split"></button><button class="btn split" data-act="everyone">Everyone</button><div class="chips"></div><span class="units-left"></span>' +
         '<button class="btn nosvc" data-act="noService">No service</button>' +
-        '<button class="btn confirm" data-act="confirmItem">Confirm</button></div></div>'),
+        '<button class="btn confirm" data-act="confirmItem">Confirm</button></div></div>')),
       (row, it) => {
         const mine = canEditItem(it), open = mine && myDraft(it);
         row.classList.toggle("draft", open);
@@ -1707,6 +1774,12 @@
         row.querySelector(".item-foot").hidden = !open;
       });
 
+    // The box, held: how many shares of the item are yours (claimShares). Bound once, when the row is made.
+    function withHold(row) {
+      const box = row.querySelector('[data-act="claim"]');
+      VV.hold(box, () => { if (!box.hidden && !box.disabled) claimShares(row.dataset.id); });
+      return row;
+    }
     // A confirmed item's name, with short notes underneath ("2 left", "No service").
     function setNameText(row, it, extra) {
       const notes = [qty(it.qty) > 1 ? "×" + qty(it.qty) : "", extra, it.noService ? "No service" : ""].filter(Boolean).join(" · ");
@@ -1763,7 +1836,9 @@
       if (open) {          // the admin, editing: tap a name to give them one more (cycles back to none)
         kids = people.map((p) => {
           const n = units[p.id] && units[p.id].n > 0 ? units[p.id].n : 0;
-          return chipNode(p.id, "unit", personName(p.id) + (n && q > 1 ? " ×" + n : ""), n > 0 || sharing.includes(p.id));
+          const chip = chipNode(p.id, "unit", personName(p.id) + (n > 1 ? " ×" + n : ""), n > 0 || sharing.includes(p.id));
+          if (one) VV.hold(chip, () => claimShares(it.id, p.id));   // their shares of it
+          return chip;
         });
       }                    // otherwise: who has claimed it is in the row itself
       chips.replaceChildren(...kids);
@@ -1942,7 +2017,7 @@
 
       const food = r.share[who] - r.svc[who];
       h += '<div class="lines">' + r.lines[who].map((l) =>
-        "<span>" + esc(l.name) + (l.q !== 1 ? " ×" + l.q : "") + (l.n > 1 ? ' <span class="muted">· split ' + l.n + " ways</span>" : "") +
+        "<span>" + esc(l.name) + (l.q !== 1 ? " ×" + l.q : "") + (l.n > 1 ? ' <span class="muted">· ' + splitNote(l) + "</span>" : "") +
         (l.ns ? ' <span class="muted">· no service</span>' : "") +
         "</span><span>" + money(Math.round(l.amt)) + "</span>").join("");
       if (!r.lines[who].length) h += '<span class="muted">No items</span><span></span>';
@@ -2119,11 +2194,13 @@
     return shareText(receiptText(who));
   }
 
+  // "split 3 ways", or by shares when someone has more than one: "2 of 11 shares"
+  function splitNote(l) { return l.of && l.of !== l.n ? l.w + " of " + l.of + " shares" : "split " + l.n + " ways"; }
   function receiptText(who) {
     const r = last, net = r.net[who];
     let t = "Receipt for " + personName(who) + "\n\n";
     r.lines[who].forEach((l) => {
-      t += l.name + (l.q !== 1 ? " ×" + l.q : "") + (l.n > 1 ? " (split " + l.n + " ways)" : "") + (l.ns ? " (no service)" : "") + ": " + money(Math.round(l.amt)) + "\n";
+      t += l.name + (l.q !== 1 ? " ×" + l.q : "") + (l.n > 1 ? " (" + splitNote(l) + ")" : "") + (l.ns ? " (no service)" : "") + ": " + money(Math.round(l.amt)) + "\n";
     });
     t += "Share incl. " + num(state.meta.service) + "% service: " + money(r.share[who]) + "\n";
     if (r.paid[who]) t += "Already paid: " + money(r.paid[who]) + "\n";
@@ -2178,6 +2255,12 @@
     else if (rem > 0) Object.assign(paid, { ok: false, note: money(rem) + " to go", action: admin && { act: "paidRest", label: "Pay the rest" } });
     else Object.assign(paid, { ok: false, note: money(-rem) + " too much" });
     out.push(paid);
+    // Who's said I'm done (everyone but you): worth knowing before locking, but nothing to fix.
+    if (billId && scan) {
+      const others = r.people.filter((p) => p.id !== me), notYet = others.filter((p) => !state.done[p.id]).map((p) => p.id);
+      if (others.length) out.push({ key: "items", label: "Done", value: others.length - notYet.length + " of " + others.length,
+        ok: notYet.length ? null : true, note: notYet.length ? "Not yet: " + namesList(notYet) : "" });
+    }
     return out;
   }
   function renderChecks() {
@@ -2340,6 +2423,7 @@
           });
         });
         Object.keys(state.payments).forEach((pid) => { if (state.payments[pid].personId === id) paths["payments/" + pid] = null; });
+        if (state.done[id]) paths["done/" + id] = null;
         return write(paths);
       }
       case "monzo": return editPayLinks(id);
@@ -2660,6 +2744,19 @@
     tab = null;   // on to Items
     write(p);
   });
+  // I'm done, for a guest: says so to the admin (their checklist), and points to the Receipt.
+  $("#doneBtn").addEventListener("click", async () => {
+    const me = meId();
+    if (!billId || !me || state.meta.locked) return;
+    if (state.done[me]) return info("You're done", "Whoever shared the bill can see you're done. To change anything, tap an item's box, then tap I'm done again.");
+    if (!last.lines[me].length && !(await ask("You haven't claimed anything", "Done anyway? If you had something, tap the box next to it first.", "I'm done"))) return;
+    write({ ["done/" + me]: true });
+    const go = await sheet({
+      title: "You're done", text: "Whoever shared the bill can see you're done. Once everyone is, they lock it, and your Receipt shows what to pay and to whom.",
+      buttons: [{ label: "Close", value: null }, { label: "See my receipt", value: true, kind: "primary" }],
+    });
+    if (go) goTab("receipt");
+  });
   // The admin paid: one payment for whatever hasn't been paid yet.
   $("#paidAll").addEventListener("click", () => paidTheRest());
   async function paidTheRest() {
@@ -2688,7 +2785,7 @@
     const target = go === "paid" ? $("#paymentsCard") : $("#itemsCard");
     if (!target.hidden && getComputedStyle(target).display !== "none") target.scrollIntoView({ behavior: "smooth", block: "start" });
   });
-  // The Tutorial, for a guest: three steps, each with a little looping picture of an item's row being tapped (drawn
+  // The Tutorial, for a guest: four steps (claim, share, claim more shares, take yourself off), each with a little looping picture of an item's row being tapped (drawn
   // here, in the page: no image files), under it what the tap does. Next walks through them, and so does a swipe to
   // the left (to the right goes back); the dots jump. It doesn't swipe down to close, so a sideways swipe that drifts
   // down can't lose it: Got it, or a tap outside, closes it. It opens by itself the first time a guest sees a bill's
@@ -2704,6 +2801,7 @@
     const steps = [
       [demo("claim", "", "1"), "Tap the box next to an item to claim it."],
       [demo("share", "", "1/2"), "If someone already claimed it, tapping the box means you shared it, and you can claim your portion."],
+      [demo("hold", "1/2", "2/3"), "Paying for someone who isn't on the app, like your partner? Press and hold the box and type how many shares are yours: 2 for the two of you."],
       [demo("leave", "1/2", ""), "Tap the box again to remove yourself from that item."],
     ];
     let step = 0;

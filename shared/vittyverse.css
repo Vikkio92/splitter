@@ -200,7 +200,8 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .back-btn svg.i { width: 22px; height: 22px; stroke-width: 2.4; }
 .brand { display: flex; align-items: center; gap: 10px; font: 700 21px/1 var(--display-font); letter-spacing: -0.02em; cursor: pointer; }
 .brand .mark { width: 34px; height: 34px; border-radius: 11px; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; font-size: 22px; font-weight: 700; }
-.brand .dot-ino { color: var(--muted); font-weight: 500; }
+/* an app's name (Splitter.ino): ".ino" in grey, in the brand row and as a screen's title */
+.brand .dot-ino, .large-title .dot-ino { color: var(--muted); font-weight: 500; }
 .head-actions { display: flex; gap: 8px; }
 .home-hero { padding: 0; }
 /* House rule: a tagline is two lines, like the logo: the first strong, the second grey.
@@ -720,6 +721,10 @@ html:where([data-app="splitter"]) { -webkit-text-size-adjust: 100%; }
 :where([data-app="splitter"]) .how-me { animation: how-after 4s infinite; }
 :where([data-app="splitter"]) .how-claim .how-row { animation: how-missing 4s infinite; }
 :where([data-app="splitter"]) .how-leave .claim { animation-name: how-box-off; }
+/* press and hold: the finger stays down for a while before the box changes (2 shares) */
+:where([data-app="splitter"]) .how-hold .claim { animation: none; background: var(--accent); border-color: var(--accent); }
+:where([data-app="splitter"]) .how-hold .how-tap { animation-name: how-finger-hold; }
+:where([data-app="splitter"]) .how-hold .how-me { animation: none; }   /* you're on it already */
 :where([data-app="splitter"]) .how-leave .how-me { animation-name: how-before; }
 :where([data-app="splitter"]) .how-tap { position: absolute; left: 30px; top: 28px; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in srgb, var(--text) 35%, transparent); border: 2px solid var(--text); box-shadow: 0 2px 10px rgba(0, 0, 0, .45); pointer-events: none; animation: how-finger 4s infinite; }
 :where([data-app="splitter"]) .how-step p { margin: 0 0 14px; color: var(--text); min-height: 3.2em; }
@@ -730,6 +735,7 @@ html:where([data-app="splitter"]) { -webkit-text-size-adjust: 100%; }
 @keyframes how-finger { 0%, 14% { opacity: 0; transform: translate(70px, 46px); } 34% { opacity: 1; transform: none; } 38% { opacity: 1; transform: scale(.78); } 44% { opacity: 1; transform: none; } 56%, 100% { opacity: 0; transform: none; } }
 @keyframes how-box { 0%, 38% { background: var(--surface); border-color: color-mix(in srgb, var(--text) 25%, transparent); } 42%, 92% { background: var(--accent); border-color: var(--accent); } 97%, 100% { background: var(--surface); border-color: color-mix(in srgb, var(--text) 25%, transparent); } }
 @keyframes how-box-off { 0%, 38% { background: var(--accent); border-color: var(--accent); } 42%, 92% { background: var(--surface); border-color: color-mix(in srgb, var(--text) 25%, transparent); } 97%, 100% { background: var(--accent); border-color: var(--accent); } }
+@keyframes how-finger-hold { 0%, 6% { opacity: 0; transform: translate(70px, 46px); } 18% { opacity: 1; transform: none; } 22%, 38% { opacity: 1; transform: scale(.72); } 44% { opacity: 1; transform: none; } 56%, 100% { opacity: 0; transform: none; } }
 @keyframes how-before { 0%, 38% { opacity: 1; } 42%, 92% { opacity: 0; } 97%, 100% { opacity: 1; } }
 @keyframes how-after { 0%, 38% { opacity: 0; } 42%, 92% { opacity: 1; } 97%, 100% { opacity: 0; } }
 @keyframes how-missing { 0%, 38% { outline-color: var(--warn); } 42%, 92% { outline-color: transparent; } 97%, 100% { outline-color: var(--warn); } }
