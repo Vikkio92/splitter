@@ -526,8 +526,7 @@ html:where([data-app="splitter"]) { -webkit-text-size-adjust: 100%; }
 }
 :where([data-app="splitter"]) main { position: relative; }
 :where([data-app="splitter"]) body.home .title-row { position: absolute; top: 18px; right: 16px; }
-:where([data-app="splitter"]) #homeNew { margin-top: 28px; }   /* the two main buttons sit a little below the title */
-:where([data-app="splitter"]) #homeJoin { margin-top: 8px; }
+:where([data-app="splitter"]) #homeActs { margin-top: 28px; }   /* the two main buttons, side by side, a little below the title */
 /* the foot of the Bills screen: the VittyVerse signature, Add to Home Screen, then the reCAPTCHA notice */
 :where([data-app="splitter"]) #homeMade { margin-top: auto; }   /* the signature and the notice sit together at the foot */
 :where([data-app="splitter"]) #homeMade .vv-made { margin: 28px 0 4px; }
