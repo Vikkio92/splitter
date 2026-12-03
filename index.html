@@ -86,6 +86,7 @@
       <button class="btn add" id="homeJoin"><svg class="i" viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/></svg>Join bill</button>
     </div>
     <div class="home-list" id="homeList"></div>
+    <div class="home-list" id="homePay"></div>
     <div id="homeMade"></div>
     <button class="btn ghost" id="homeInstall" hidden><svg class="i" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/></svg>Add to Home Screen</button>
     <p class="legal">Protected by reCAPTCHA. Google's <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Privacy Policy</a> and <a href="https://policies.google.com/terms" target="_blank" rel="noopener">Terms of Service</a> apply.</p>
@@ -180,6 +181,7 @@
     x: '<svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
     arrow: '<svg class="i arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
     chev: '<svg class="i chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>',
+    card: '<svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h3"/></svg>',
     lock: '<svg class="i" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
     unlock: '<svg class="i" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/></svg>',
     share: '<svg class="i" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>',
@@ -524,6 +526,11 @@
   function renderHome() {
     const rows = billRows(null);
     setHTML($("#homeList"), rows ? '<div class="subhead">Your bills</div>' + rows : "");
+    // Get paid: your Monzo / Revolut, kept on this phone for every bill
+    const sp = savedPay(), apps = Object.keys(sp).map((k) => PAY_APPS[k].name + " @" + sp[k]).join(" · ");
+    setHTML($("#homePay"), '<div class="subhead">Get paid</div><div class="bill-row" data-pay role="button" tabindex="0">' +
+      '<span class="bill-ico">' + ICON.card + '</span><span class="bill-txt"><b>' + (apps ? esc(apps) : "Add your Monzo or Revolut") + "</b><small>" +
+      (apps ? "Added to every bill you're on" : "Friends who owe you pay in one tap, on every bill") + "</small></span></div>");
   }
 
   async function openBills() {
@@ -593,14 +600,43 @@
     if (home) render();
   }
 
+  // Get paid, on the home screen: your Monzo.me / Revolut.me usernames, kept on this phone (no account, nothing sent
+  // anywhere) and filled in on every bill where this phone is you, once per bill, never over one already there (so
+  // taking them off one bill keeps them off it). Saving your own on a bill saves them here too.
+  const SAVED_PAY = "splitter-pay", PAY_FILLED = "splitter-payfill:", PHONE = "@phone";   // PHONE: "this phone", not a person
+  function savedPay() {
+    let v = {}; try { v = JSON.parse(lsGet(SAVED_PAY)) || {}; } catch (e) {}
+    const out = {}; Object.keys(PAY_APPS).forEach((k) => { if (typeof v[k] === "string" && MONZO.test(v[k])) out[k] = v[k]; });
+    return out;
+  }
+  function setSavedPay(kind, user) {
+    const v = savedPay();
+    if (user) v[kind] = user; else delete v[kind];
+    lsSet(SAVED_PAY, Object.keys(v).length ? JSON.stringify(v) : null);
+  }
+  function fillPay() {
+    const id = currentId(), me = myself(), saved = savedPay();
+    if (!loaded || !id || !me || !state.people[me] || !Object.keys(saved).length) return;
+    let done = {}; try { done = JSON.parse(lsGet(PAY_FILLED + id)) || {}; } catch (e) {}
+    const p = {}, mine = state.people[me];
+    Object.keys(saved).forEach((k) => {
+      if (done[k]) return;
+      done[k] = true;   // looked at once: from now on what's on this bill is the bill's
+      if (!mine[k]) p["people/" + me + "/" + k] = saved[k];
+    });
+    lsSet(PAY_FILLED + id, JSON.stringify(done));
+    if (Object.keys(p).length) write(p);
+  }
+
   // Which app to set up: Monzo or Revolut (either or both).
   async function editPayLinks(pid) {
     if (!pid) return;
-    const self = pid === myself(), p = state.people[pid] || {};
+    const phone = pid === PHONE, self = phone || pid === myself(), p = phone ? savedPay() : state.people[pid] || {};
     const label = (k) => PAY_APPS[k].name + (p[k] ? " · @" + p[k] : "");
     const kind = await sheet({
       title: self ? "Get paid" : "Payment links for " + personName(pid),
-      text: "Anyone who owes " + (self ? "you" : "them") + " gets a button to pay in that app, with the amount filled in.",
+      text: phone ? "Saved on this phone and added to every bill you're on, so anyone who owes you gets a button to pay in that app, with the amount filled in."
+        : "Anyone who owes " + (self ? "you" : "them") + " gets a button to pay in that app, with the amount filled in.",
       buttons: [{ label: label("monzo"), value: "monzo" }, { label: label("revolut"), value: "revolut" }, { label: "Close", value: null }],
     });
     if (kind) return editPay(pid, kind);
@@ -631,7 +667,7 @@
   async function editPay(pid, kind, typed) {
     if (!pid) return;
     const app = PAY_APPS[kind], host = app.host, name = app.name;
-    const self = pid === myself(), cur = (state.people[pid] || {})[kind] || "";
+    const phone = pid === PHONE, self = phone || pid === myself(), cur = (phone ? savedPay() : state.people[pid] || {})[kind] || "";
     const raw = await sheet({
       title: self ? "Your " + name : name + " for " + personName(pid),
       text: self
@@ -646,7 +682,8 @@
     if ((raw === DELETE || !raw.trim()) && cur && !(await ask("Delete " + (self ? "your" : personName(pid) + "'s") + " " + name + "?",
       "@" + cur + " is removed, and nobody will get a button to pay " + (self ? "you" : "them") + " on " + name + ".", "Delete", "danger"))) return;
     if (raw === DELETE) {
-      write({ ["people/" + pid + "/" + kind]: null });
+      if (phone) { setSavedPay(kind, null); renderHome(); }
+      else write({ ["people/" + pid + "/" + kind]: null });
       return toast(name + " deleted");
     }
     const hostRe = new RegExp("^(www\\.)?" + host.replace(".", "\\.") + "/", "i");
@@ -679,7 +716,9 @@
       });
       if (ok !== true) return;
     }
+    if (phone) { setSavedPay(kind, user); renderHome(); return toast(name + (user ? " saved on this phone" : " removed")); }
     write({ ["people/" + pid + "/" + kind]: user || null });
+    if (self && user) setSavedPay(kind, user);   // yours: kept on this phone for the next bill too
     toast(name + (user ? " saved" : " removed"));
   }
 
@@ -1509,6 +1548,7 @@
     document.querySelectorAll("#tabs [data-tab]").forEach((b) => { b.hidden = !mine.includes(b.dataset.tab); b.classList.toggle("on", b.dataset.tab === on); });
     document.querySelectorAll("main > [data-tab]").forEach((el) => el.classList.toggle("off-tab", tabs && ((gt && el.dataset.gtab) || el.dataset.tab) !== on));
     if (home) return renderHome();
+    fillPay();   // your saved Monzo / Revolut, once per bill
     const people = sorted(state.people);
     const items = sorted(state.items);
     const payments = sorted(Object.assign({}, state.payments, payDrafts));
@@ -1935,6 +1975,150 @@
     payForNews();
   }
 
+  // ---------- the receipt as a picture ----------
+  // Share receipt sends a picture of the receipt card, drawn here from what's on screen (its words, the colours of
+  // the theme, the fonts), so it looks like the app. It's drawn in one go, straight from the tap: a phone only opens
+  // the share sheet from a tap, and only for a moment.
+  function receiptPicture(who) {
+    const box = $("#receipt"), grid = box.querySelector(".lines");
+    if (!grid || !who) return null;
+    const banner = box.querySelector(".banner:not(.pf-req)");
+    const probe = (prop, v) => { const s = document.createElement("span"); s.style[prop] = v; box.appendChild(s); const c = getComputedStyle(s)[prop]; s.remove(); return c; };
+    const ink = getComputedStyle(box).color, muted = probe("color", "var(--muted)"), rule = probe("color", "var(--line)");
+    const page = getComputedStyle(document.body).backgroundColor, card = getComputedStyle(box).backgroundColor;
+    const sans = probe("fontFamily", "var(--font)"), disp = probe("fontFamily", "var(--display-font)");
+    const F = (weight, px, fam) => weight + " " + px + "px " + (fam || sans);
+    const W = 360, M = 12, P = 18, X = M + P, CW = W - 2 * X;   // the size it's drawn at, in the app's own pixels
+    const meas = document.createElement("canvas").getContext("2d"), ops = [];
+    let y = X;
+    // runs of text ({t, font, color, alpha}) wrapped to a width: lines of words, each with its x
+    function wrap(runs, maxW) {
+      const out = [[]]; let x = 0;
+      runs.forEach((r) => (String(r.t).match(/\s+|\S+/g) || []).forEach((w) => {
+        meas.font = r.font; const ww = meas.measureText(w).width;
+        if (/^\s/.test(w)) { if (x > 0) x += ww; return; }
+        if (x > 0 && x + ww > maxW) { out.push([]); x = 0; }
+        out[out.length - 1].push({ ...r, t: w, x, w: ww }); x += ww;
+      }));
+      return out;
+    }
+    // wrapped text from y down, left-aligned (or right): its height
+    function words(runs, left, maxW, lh, right) {
+      const ls = wrap(runs, maxW), top = y;
+      ls.forEach((l, i) => {
+        const end = l[l.length - 1], width = end ? end.x + end.w : 0, dx = right ? left + maxW - width : left, cy = top + i * lh + lh / 2;
+        l.forEach((r) => ops.push((c) => { c.globalAlpha = r.alpha || 1; c.font = r.font; c.fillStyle = r.color; c.fillText(r.t, dx + r.x, cy); }));
+      });
+      return ls.length * lh;
+    }
+    function rounded(c, x, yy, w, h, r) {
+      c.beginPath(); c.moveTo(x + r, yy); c.arcTo(x + w, yy, x + w, yy + h, r); c.arcTo(x + w, yy + h, x, yy + h, r);
+      c.arcTo(x, yy + h, x, yy, r); c.arcTo(x, yy, x + w, yy, r); c.closePath();
+    }
+    function bubble(av, cx, cy) {
+      const s = getComputedStyle(av), bg = s.backgroundColor, fg = s.color, label = av.textContent;
+      ops.push((c) => {
+        c.globalAlpha = 1; c.fillStyle = bg; c.beginPath(); c.arc(cx, cy, 10, 0, Math.PI * 2); c.fill();
+        c.font = F(700, 7.5, disp); c.fillStyle = fg; c.textAlign = "center"; c.fillText(label, cx, cy + 0.5); c.textAlign = "left";
+      });
+    }
+
+    const entry = bills().find((b) => b.id === currentId());
+    const date = new Date((entry && entry.at) || Date.now()).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+    y += words([{ t: "Receipt for " + personName(who), font: F(700, 22, disp), color: ink }], X, CW, 28);
+    y += words([{ t: (String(state.meta.name || "").trim() || "Splitter.ino") + " · " + date, font: F(500, 13), color: muted }], X, CW, 18);
+    y += 14;
+
+    // the banner: what to pay or collect, and to or from whom (not its buttons)
+    if (banner) {
+      const bs = getComputedStyle(banner), bg = bs.backgroundColor, fg = bs.color, top = y, at = ops.length, BX = X + 18, BW = CW - 36;
+      y += 16;
+      const lead = banner.querySelector(":scope > .lead"), amt = banner.querySelector(":scope > .amt");
+      if (lead) y += words([{ t: lead.textContent.trim(), font: F(600, 14), color: fg }], BX, BW, 19);
+      if (amt) { y += 2; y += words([{ t: amt.textContent.trim(), font: F(700, 40, disp), color: fg }], BX, BW, 44); y += 8; }
+      const loose = Array.from(banner.childNodes).filter((n) => n.nodeType === 3).map((n) => n.textContent).join(" ").trim();
+      if (loose) y += words([{ t: loose, font: F(400, 14), color: fg }], BX, BW, 19);
+      banner.querySelectorAll(":scope > .to").forEach((row) => {
+        const ty = y;
+        ops.push((c) => { c.globalAlpha = 0.15; c.fillStyle = fg; c.fillRect(BX, ty, BW, 1); });
+        y += 7;
+        const av = row.querySelector(".av"), b = row.querySelector(":scope > b"), pf = row.querySelector(".pf-for");
+        const label = Array.from(row.childNodes).filter((n) => n !== av && n !== b && n !== pf).map((n) => n.textContent).join("").trim();
+        meas.font = F(700, 15, disp);
+        const amtW = b ? meas.measureText(b.textContent).width + 8 : 0, line = y;
+        const h = words([{ t: label, font: F(400, 15), color: fg }], BX + 28, BW - 28 - amtW, 20);
+        if (av) bubble(av, BX + 10, line + 10);
+        if (b) { y = line; words([{ t: b.textContent.trim(), font: F(700, 15, disp), color: fg }], BX, BW, 20, true); }
+        y = line + h;
+        if (pf) y += words([{ t: pf.textContent.trim(), font: F(400, 13), color: fg, alpha: 0.75 }], BX + 28, BW - 28, 18);
+        y += 7;
+      });
+      y += 16;
+      const bottom = y;
+      ops.splice(at, 0, (c) => { c.globalAlpha = 1; c.fillStyle = bg; rounded(c, X, top, CW, bottom - top, 20); c.fill(); });
+      y += 16;
+    }
+
+    // the lines: each item, then the totals, with the dashed rules between
+    const kids = Array.from(grid.children);
+    for (let i = 0; i < kids.length; i++) {
+      const k = kids[i];
+      if (k.classList.contains("sep")) {
+        const sy = y + 4;
+        ops.push((c) => { c.globalAlpha = 1; c.strokeStyle = rule; c.lineWidth = 1.5; c.setLineDash([4, 3]); c.beginPath(); c.moveTo(X, sy); c.lineTo(X + CW, sy); c.stroke(); c.setLineDash([]); });
+        y += 14;
+        continue;
+      }
+      const v = kids[++i];
+      if (!v) break;
+      const big = k.classList.contains("big"), strong = big || k.classList.contains("strong");
+      const font = F(strong ? 700 : 400, big ? 19 : 14, big ? disp : sans), lh = big ? 24 : 19, col = getComputedStyle(k).color;
+      const runs = Array.from(k.childNodes).map((n) => ({ t: n.textContent, font, color: n.nodeType === 1 ? getComputedStyle(n).color : col }));
+      meas.font = font;
+      const top = y, h = words(runs, X, CW - meas.measureText(v.textContent).width - 12, lh);
+      y = top; words([{ t: v.textContent, font, color: getComputedStyle(v).color }], X, CW, lh, true);
+      y = top + h + 5;
+    }
+    y += 12;
+    const foot = "Split with Splitter.ino";
+    meas.font = F(500, 12);
+    const fw = meas.measureText(foot).width, fy = y + 8;
+    ops.push((c) => { c.globalAlpha = 1; c.font = F(500, 12); c.fillStyle = muted; c.fillText(foot, X + (CW - fw) / 2, fy); });
+    y += 16;
+
+    const H = y + P + M, S = 3, cv = document.createElement("canvas");
+    cv.width = W * S; cv.height = Math.ceil(H * S);
+    const c = cv.getContext("2d");
+    c.scale(S, S); c.textBaseline = "middle";
+    c.fillStyle = page; c.fillRect(0, 0, W, H);
+    c.fillStyle = card; rounded(c, M, M, W - 2 * M, H - 2 * M, 24); c.fill();
+    ops.forEach((f) => f(c));
+    return cv;
+  }
+  // Share receipt: the picture to the share sheet (WhatsApp, Messages, Photos…). A computer that can't share it saves
+  // it instead, and if it can't be drawn at all, the receipt goes as text.
+  function shareReceipt() {
+    const who = receiptPerson();
+    let file = null;
+    try {
+      const cv = receiptPicture(who);
+      if (cv) {
+        const bin = atob(cv.toDataURL("image/png").split(",")[1]), bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const name = ("Receipt " + personName(who) + " " + String(state.meta.name || "")).trim().replace(/[^A-Za-z0-9 _-]+/g, "").replace(/\s+/g, "-");
+        file = new File([bytes], (name || "Receipt") + ".png", { type: "image/png" });
+      }
+    } catch (e) { note("receipt picture: " + (e && e.message)); }
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) return navigator.share({ files: [file] }).catch(() => {});
+    if (file && !(navigator.maxTouchPoints > 0)) {
+      const url = URL.createObjectURL(file), a = document.createElement("a");
+      a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      return toast("Receipt saved as a picture");
+    }
+    return shareText(receiptText(who));
+  }
+
   function receiptText(who) {
     const r = last, net = r.net[who];
     let t = "Receipt for " + personName(who) + "\n\n";
@@ -2305,7 +2489,7 @@
         return write({ "meta/billTotal": (r.totalC / 100).toFixed(2) });
       }
       case "share": return shareText(summaryText());
-      case "shareReceipt": return shareText(receiptText(receiptPerson()));
+      case "shareReceipt": return shareReceipt();
       // pay for me (see payFor): the asker's phone writes { by }, the payer's adds ok
       case "askPayFor": {
         const who = receiptPerson(), cands = payForOn() ? payForCandidates(who) : [];
@@ -2658,6 +2842,7 @@
   })();
   $("#codePill").addEventListener("click", () => copy(state.meta.code));
   $("#homeBtn").addEventListener("click", () => { if (!home) goHome(); });
+  $("#homePay").addEventListener("click", (e) => { if (e.target.closest("[data-pay]")) editPayLinks(PHONE); });
   $("#homeList").addEventListener("click", (e) => {
     const t = e.target.closest("[data-pick]");
     if (!t) return;
