@@ -444,6 +444,45 @@
   const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
   function newCode() { return Array.from(crypto.getRandomValues(new Uint8Array(8)), (x) => CODE_CHARS[x % CODE_CHARS.length]).join(""); }
   function formatCode(c) { const h = Math.ceil(c.length / 2); return c.slice(0, h) + " " + c.slice(h); }
+
+  // ---------- the app or the browser ----------
+  // Installed (opened from the Home Screen) or in a browser tab. On an iPhone the two keep separate bills and pay
+  // details, and a page can't tell whether the app is on the Home Screen, or send a link into it.
+  const isInstalled = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const PHONE_OS = IOS || /Android/i.test(navigator.userAgent);
+  let installPrompt = null;   // Android/desktop Chrome's own install prompt, once it offers one
+  // Save Splitter.ino as a web app: the first time a guest opens a bill in a phone's browser, before they pick their name
+  // (a name picked here is this browser's, so it couldn't be picked again in the app), once per bill. The bill gets
+  // into the app with its join code.
+  function useTheApp() {
+    const code = state.meta.code;
+    const how = IOS ? "Tap Share (in Safari it may be under •••), then Add to Home Screen. Then"
+      : installPrompt ? "Install it, then" : "Open the browser's menu (⋮) and tap Add to Home screen. Then";
+    const body = '<p class="app-step"><b>On your Home Screen already?</b> Open it, tap Join bill and enter:</p>' +
+      '<div class="code-big" id="appCode" role="button" tabindex="0" aria-label="Copy the code">' + esc(formatCode(code)) + "</div>" +
+      '<p class="app-step"><b>Not yet?</b> ' + esc(how) + " open it and join with the same code.</p>" +
+      (installPrompt ? '<button class="btn" id="appInstall">Install</button>' : "");
+    // A tap on the code, or Copy code, copies it.
+    const copyCode = () => VV.copy(code).then((ok) => toast(ok ? "Copied to clipboard" : "Press and hold the code to copy it"));
+    const shown = sheet({
+      title: "Save Splitter.ino as a web app", text: "Your bills and pay details stay in it.", body,
+      buttons: [{ label: "Stay in browser", value: false }, { label: "Copy code", run: copyCode, stay: true, kind: "primary" }],
+    });
+    const codeEl = $("#appCode");
+    codeEl.addEventListener("click", copyCode);
+    codeEl.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); copyCode(); } });
+    const btn = $("#appInstall");
+    if (btn) btn.addEventListener("click", async () => {
+      const p = installPrompt;
+      if (!p) return;
+      installPrompt = null; btn.hidden = true;
+      p.prompt();
+      const r = await p.userChoice.catch(() => null);
+      if (r && r.outcome === "accepted") toast("Open Splitter from your Home Screen and join with the code");
+    });
+    return shown;
+  }
   function billName(b) { return String((b && b.name) || "").trim() || "Untitled bill"; }
   function isEmptyBill(st) {
     return !Object.keys(st.people).length && !Object.keys(st.items).length && !Object.keys(st.payments).length &&
@@ -1620,7 +1659,11 @@
     document.querySelectorAll("[data-admin]").forEach((b) => { b.hidden = !admin; });
     const guest = !!billId && !isAdmin;
     $("#helpBtn").hidden = !guest || !!state.meta.locked;
-    if (guest && tabs && on === "food" && (bills().find((b) => b.id === billId) || { tut: true }).tut !== true) {
+    if (guest && loaded && !meId() && state.meta.code && PHONE_OS && !isInstalled() && !closeSheet &&
+      (bills().find((b) => b.id === billId) || { app: true }).app !== true) {
+      upsertBill({ id: billId, app: true });
+      setTimeout(() => { if (!closeSheet && billId && !isAdmin && !meId()) useTheApp(); }, 450);
+    } else if (guest && tabs && on === "food" && (bills().find((b) => b.id === billId) || { tut: true }).tut !== true) {
       upsertBill({ id: billId, tut: true });
       setTimeout(() => { if (!closeSheet && billId && tabbed() && tabNow() === "food") howToClaim(); }, 450);
     }
@@ -2923,16 +2966,13 @@
 
   (function addToHomeScreen() {
     const btn = $("#homeInstall");
-    const installed = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-    const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-    let prompt = null;
-    const show = () => { btn.hidden = installed() || !(prompt || ios); };
-    window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); prompt = e; show(); });
-    window.addEventListener("appinstalled", () => { prompt = null; show(); });
+    const show = () => { btn.hidden = isInstalled() || !(installPrompt || IOS); };
+    window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; show(); });
+    window.addEventListener("appinstalled", () => { installPrompt = null; show(); });
     btn.addEventListener("click", async () => {
-      if (prompt) {
-        const p = prompt;
-        prompt = null;
+      if (installPrompt) {
+        const p = installPrompt;
+        installPrompt = null;
         p.prompt();
         await p.userChoice.catch(() => null);
         return show();
