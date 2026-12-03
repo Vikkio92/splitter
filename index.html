@@ -574,7 +574,7 @@
     const sp = savedPay(), apps = Object.keys(sp).map((k) => PAY_APPS[k].name + " @" + sp[k]).join(" · ");
     setHTML($("#homePay"), '<div class="subhead">Get paid</div><div class="bill-row" data-pay role="button" tabindex="0">' +
       '<span class="bill-ico">' + ICON.card + '</span><span class="bill-txt"><b>' + (apps ? esc(apps) : "Add your Monzo or Revolut") + "</b><small>" +
-      (apps ? "Added to every bill you're on" : "Friends who owe you pay in one tap, on every bill") + "</small></span></div>");
+      (apps ? "Added to every bill you're on" : "Friends who owe you pay in one tap") + "</small></span></div>");
   }
 
   async function openBills() {
