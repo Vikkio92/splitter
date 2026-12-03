@@ -2987,6 +2987,8 @@
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
     navigator.serviceWorker.register("sw.js").catch(() => {});
   }
+  // pull down: the newest Splitter (a shared bill is already live); never over a payment still being typed
+  VV.pullToRefresh(document.querySelector("main"), null, { say: toast, ready: () => !payDraftOpen() });
 })();
 </script>
 </body>

@@ -450,9 +450,43 @@
   }
 
   // ---------- pull to refresh ----------
-  // A screen whose contents come from somewhere else refreshes when you pull it down from the top, as lists do on
-  // iPhone: VV.pullToRefresh(el, refresh, { when }). `refresh` returns a promise, and the spinner turns until it
-  // settles; `when()` says whether the screen showing now can be pulled (not a player, not with a sheet open).
+  // Every app's main screen refreshes when you pull it down from the top, as lists do on iPhone, and that pull also
+  // gets the app's newest version: an app on the Home Screen has no reload button and can stay open for days.
+  // VV.pullToRefresh(el, refresh, { when, ready, say, check }):
+  //   refresh()  the app's own refresh (Watcher's library), or null; what it resolves to is said afterwards ("3 new")
+  //   when()     whether the screen showing now can be pulled (not a player, not a reader)
+  //   ready()    whether loading the page again now would lose nothing (no half-typed payment); if not, the new
+  //              version waits for the next time the app opens
+  //   say(text)  the app's toast
+  //   check()    resolves true when there's a newer version, for an app with no service worker (Watcher asks the PC)
+  // The spinner turns until both are done. A newer version loads the page again; otherwise it says "Up to date".
+  // A pull never starts on a sheet, on something that drags by itself (touch-action: none, like Chesser's board, or
+  // .vv-no-pull), or sideways (a row's swipe).
+  const sw = "serviceWorker" in navigator ? navigator.serviceWorker : null;
+  const firstWorker = sw && sw.controller;
+  let workerChanged = false;   // a new version took over since this page loaded (and so the page is the old one)
+  if (sw) sw.addEventListener("controllerchange", () => { if (firstWorker) workerChanged = true; });
+  async function newerVersion(check) {
+    if (check) return !!(await check());
+    const reg = sw && await sw.getRegistration().catch(() => null);
+    if (!reg) return null;   // no offline copy (a computer, the PC's own address): loading again is how to get the newest
+    await reg.update();      // looks at sw.js; a changed one has started installing by the time this settles
+    const next = reg.installing || reg.waiting;
+    if (next) await new Promise((done) => {
+      const t = setTimeout(done, 15000);
+      const on = () => { if (next.state === "activated" || next.state === "redundant") { clearTimeout(t); done(); } };
+      next.addEventListener("statechange", on);
+      on();
+    });
+    return workerChanged || (!!next && next.state !== "redundant");
+  }
+  // a sheet is up: its backdrop is on screen (Splitter keeps its backdrop in the page, hidden, between sheets)
+  const sheetUp = () => [...document.querySelectorAll(".scrim")].some((x) => x.getClientRects().length > 0);
+  function ownsTouch(node, host) {
+    for (let n = node; n && n !== host && n.nodeType === 1; n = n.parentElement)
+      if (n.classList.contains("vv-no-pull") || getComputedStyle(n).touchAction === "none") return true;
+    return false;
+  }
   function pullToRefresh(el, refresh, opts = {}) {
     const PULL = 70, MAX = 120;
     const ring = document.createElement("div");
@@ -461,21 +495,28 @@
     ring.innerHTML = '<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>';
     el.classList.add("vv-ptr-host");
     el.prepend(ring);
-    let y0 = null, pull = 0, busy = false;
+    let y0 = null, x0 = 0, pull = 0, busy = false, way = null;
     const show = (d) => {
       ring.style.transform = `translateY(${d - 52}px) rotate(${d * 3}deg)`;
       ring.style.opacity = String(Math.min(1, d / PULL));
       ring.classList.toggle("armed", d >= PULL);
     };
     const reset = () => { ring.classList.remove("spin", "armed", "drag"); ring.style.transform = ""; ring.style.opacity = ""; };
+    const say = (t) => { if (t && opts.say) opts.say(t); };
     document.addEventListener("touchstart", (e) => {
-      y0 = !busy && e.touches.length === 1 && scrollY <= 0 && el.contains(e.target) && !document.querySelector(".scrim")
-        && (!opts.when || opts.when()) ? e.touches[0].clientY : null;
-      pull = 0;
+      y0 = !busy && e.touches.length === 1 && scrollY <= 0 && el.contains(e.target) && !sheetUp()
+        && !ownsTouch(e.target, el) && (!opts.when || opts.when()) ? e.touches[0].clientY : null;
+      x0 = y0 == null ? 0 : e.touches[0].clientX;
+      pull = 0; way = null;
     }, { passive: true });
     document.addEventListener("touchmove", (e) => {
       if (y0 == null) return;
-      const dy = e.touches[0].clientY - y0;
+      const dy = e.touches[0].clientY - y0, dx = e.touches[0].clientX - x0;
+      if (!way) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        way = Math.abs(dx) > Math.abs(dy) ? "side" : "down";
+      }
+      if (way === "side") { y0 = null; return; }   // a sideways swipe is the row's
       if (dy <= 0 || scrollY > 0) { if (pull) { pull = 0; reset(); } return; }
       e.preventDefault();   // the page stays put while you pull
       pull = Math.min(MAX, dy * 0.5);
@@ -491,7 +532,15 @@
       ring.classList.add("spin");
       ring.style.transform = "translateY(18px)";
       ring.style.opacity = "1";
-      Promise.resolve().then(refresh).catch(() => {}).finally(() => { busy = false; reset(); });
+      const own = Promise.resolve().then(() => refresh && refresh()).catch((err) => (err && err.message) || "Couldn't refresh");
+      const fresh = newerVersion(opts.check).catch(() => false);
+      Promise.all([fresh, own]).then(([isNew, said]) => {
+        const a = document.activeElement, typing = !!a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+        const free = !typing && (!opts.ready || opts.ready());
+        if ((isNew || isNew === null) && free) { location.reload(); return; }
+        say(isNew ? "A new version is ready. It opens next time" : typeof said === "string" ? said : "Up to date");
+        busy = false; reset();
+      });
     });
     return ring;
   }
