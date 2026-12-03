@@ -762,9 +762,40 @@
     return num < den ? num + "/" + den : (num / den).toFixed(1).replace(/\.0$/, "");
   }
 
+  // An item of several (the admin typed ×3, or one from before this) as that many rows of one, for its Confirm: the
+  // first is the item itself, the others new ones right under it. Whoever had some keeps them, a row each: a claim
+  // of 2 is two rows, whoever joined a claim shares its first row with the claimer, a claim shared with others (bills
+  // from before) has them on each of its rows, and a pooled item has everyone on every row.
+  // The paths to write, or null if it's one already (or more than MAX_ROWS).
+  function splitPaths(id) {
+    const it = state.items[id], q = qty(it && it.qty);
+    if (!it || q < 2 || q > MAX_ROWS) return null;
+    const rows = Array.from({ length: q }, () => ({}));
+    if (pooled(it)) sharersOf(it).forEach((x) => rows.forEach((r) => { r[x] = { n: 1 }; }));
+    else {
+      let i = 0;
+      claimsOf(it).forEach((g) => { for (let k = 0; k < g.n && i < q; k++, i++) g.who.forEach((x) => { rows[i][x] = { n: 1 }; }); });
+    }
+    const p = {}, base = "items/" + id + "/";
+    p[base + "qty"] = "";
+    p[base + "units"] = Object.keys(rows[0]).length ? rows[0] : null;
+    p[base + "rev"] = (it.rev || 0) + 1;
+    for (let k = 1; k < q; k++) {
+      const copy = { name: it.name || "", price: it.price || "", qty: "", order: (it.order || 0) + k / 100 };
+      if (it.noService) copy.noService = true;
+      if (authUid || it.createdBy) copy.createdBy = authUid || it.createdBy;
+      if (Object.keys(rows[k]).length) copy.units = rows[k];
+      p["items/" + uid()] = copy;
+    }
+    return p;
+  }
+  // The same thing on the bill: same name and price (3 Tiramisu are three of these).
+  const sameThing = (a, b) => String(a.name || "").trim().toLowerCase() === String(b.name || "").trim().toLowerCase() && price(a.price) === price(b.price);
+
   // Tap the box: claim one more, and after the last one available go back to none.
   // `pid` is set when the admin taps someone else's name while editing the item.
   async function claimUnit(id, pid) {
+    const fromBox = !pid;
     if (!pid) {
       if (billId && !meId()) return toast("Pick who you are first, at the top");
       if (!billId && !myself()) {
@@ -784,6 +815,20 @@
     const tickedBy = () => Object.keys(it.units || {}).filter((c) => c !== pid && ((it.units[c].with || {})[pid])).map(personName);
     if (!cur && single(it) && portionOf(it, pid)[0])
       return toast((tickedBy().join(" and ") || "Someone") + " shared this with you: only they can take you off it");
+    // Someone has this one, but another just like it (the second of 3 Tiramisu) is still free: did you share theirs,
+    // or have your own?
+    if (fromBox && !cur && single(it) && claimedOf(it) > 0) {
+      const twin = sorted(state.items).find((x) => x.id !== id && !x.draft && single(x) && sameThing(x, it) && !claimedOf(x));
+      if (twin) {
+        const whose = namesList(sharersOf(it)) + "’s", name = String(it.name || "").trim() || "item";
+        const how = await sheet({
+          title: "Did you share " + whose + "?", text: "There's another " + name + " nobody has claimed yet.",
+          buttons: [{ label: "I had my own", value: "own" }, { label: "I shared " + whose, value: "share", kind: "primary" }],
+        });
+        if (!how) return;
+        return claimUnit(how === "own" ? twin.id : id, pid);   // with what the bill says now, and without asking again
+      }
+    }
     // all of a bigger item claimed already: you shared one of them, so say whose
     if (!cur && !single(it) && claimedOf(it) >= qty(it.qty)) {
       if (portionOf(it, pid)[0]) return toast((tickedBy().join(" and ") || "Someone") + " shared this with you: only they can take you off it");
@@ -879,6 +924,10 @@
     } finally { URL.revokeObjectURL(url); }
   }
   const cents = (c) => (c / 100).toFixed(2);
+  // Every item is one of something, on its own row: more than this many of one thing stays a single line of them.
+  const MAX_ROWS = 40;
+  // A line's total split into n prices, to the penny, the odd pennies on the first ones (1000 in 3: 334, 333, 333).
+  function unitPrices(c, n) { const each = Math.floor(c / n), odd = c - each * n; return Array.from({ length: n }, (_, i) => each + (i < odd ? 1 : 0)); }
 
   async function scanReceipt(file) {
     if (!file) return;
@@ -899,16 +948,24 @@
       return info("Couldn't read the receipt", "Check you're online and try again. (" + String(err && err.message || err).slice(0, 160) + ")");
     }
     if (cancelled) return;
-    // Each line becomes an item. A price per unit has to be whole pennies, so a line like "3 for £10" stays as one line.
-    const found = (Array.isArray(data && data.items) ? data.items : []).map((x) => {
+    // Each line becomes an item, and a line of several (3 Tiramisu) becomes that many rows, one each: so whoever shared
+    // one of them taps that one. Its price is split to the penny ("3 for £10": £3.34, £3.33, £3.33).
+    const lines = (Array.isArray(data && data.items) ? data.items : []).map((x) => {
       const name = String(x && x.name || "").replace(/\s+/g, " ").trim().slice(0, 60) || "Item";
       const q = Math.max(1, Math.min(999, Math.round(Number(x && x.qty) || 1)));
       const off = Math.round(Math.abs(Number(x && x.discount) || 0) * 100);   // taken off this line
       const ns = !!(x && x.noService) || /\b(donation|charity)\b/i.test(name);
       const line = Math.round(Math.abs(Number(x && x.lineTotal) || 0) * 100) - off;
-      if (line % q) return { name: (name + " ×" + q).slice(0, 60), qty: "", price: cents(line), c: line, off, ns };
-      return { name, qty: q > 1 ? String(q) : "", price: cents(line / q), c: line, off, ns };
+      return { name, q, c: line, off, ns };
     }).filter((x) => x.c > 0 && x.c < 1e9);
+    const found = [];
+    lines.forEach((x) => {
+      if (x.q > MAX_ROWS) {   // a crate of 60: one line, as many as there are (bills from before work this way too)
+        if (x.c % x.q) return found.push({ ...x, name: (x.name + " ×" + x.q).slice(0, 60), qty: "", price: cents(x.c) });
+        return found.push({ ...x, qty: String(x.q), price: cents(x.c / x.q) });
+      }
+      unitPrices(x.c, x.q).forEach((c) => found.push({ ...x, qty: "", price: cents(c), c }));
+    });
     if (!found.length) return info("No items found", "Make sure the whole receipt is in the photo, flat and in focus, then try again.");
 
     let how = "replace";
@@ -947,9 +1004,9 @@
     if (r.billC !== null && r.billC === r.totalC) text += "Everything adds up to the receipt's total of " + money(r.billC) + ".";
     else if (r.billC !== null) text += "Items + service come to " + money(r.totalC) + " but the receipt says " + money(r.billC) + ". Check the items against the receipt.";
     else text += "Couldn't find the total on the receipt: type it in under Bill so it can be checked.";
-    const offItems = found.filter((x) => x.off > 0).map((x) => x.name);
+    const offItems = [...new Set(found.filter((x) => x.off > 0).map((x) => x.name))];
     if (offItems.length) text += "\n\nDiscounts were taken off " + offItems.join(", ") + ".";
-    const nsItems = found.filter((x) => x.ns).map((x) => x.name);
+    const nsItems = [...new Set(found.filter((x) => x.ns).map((x) => x.name))];
     if (nsItems.length && pct) text += "\n\nNo service charge on " + nsItems.join(", ") + ".";
     if (discount > 0) text += "\n\nThe receipt also has " + money(discount) + " off the whole bill, which isn't included. Lower some prices to match.";
     info("Check it against the receipt", text);
@@ -1349,7 +1406,7 @@
     return n;
   }
   function avatarNode(pid) {
-    const n = mk("span", "av sm", (personName(pid)[0] || "?").toUpperCase());
+    const n = mk("span", "av sm", avLabel(pid));
     n.style.setProperty("--c", colorOf(pid));
     return n;
   }
@@ -1395,8 +1452,9 @@
     const i = sorted(state.people).findIndex((p) => p.id === id);
     return COLORS[(i < 0 ? 0 : i) % COLORS.length];
   }
-  function initial(id) { const n = String((state.people[id] || {}).name || "").trim(); return n ? esc(n[0].toUpperCase()) : "?"; }
-  function avatar(id, sm) { return '<span class="av' + (sm ? " sm" : "") + '" style="--c:' + colorOf(id) + '">' + initial(id) + "</span>"; }
+  // A person's bubble says the first three letters of their name (Vit, Ben), so it's clear whose it is.
+  function avLabel(id) { const n = Array.from(String((state.people[id] || {}).name || "").trim()).slice(0, 3); return n.length ? n[0].toUpperCase() + n.slice(1).join("") : "?"; }
+  function avatar(id, sm) { return '<span class="av' + (sm ? " sm" : "") + '" style="--c:' + colorOf(id) + '">' + esc(avLabel(id)) + "</span>"; }
   function bigMoney(cents) {
     const s = (Math.abs(cents) / 100).toFixed(2).split(".");
     return (cents < 0 ? "-" : "") + '<span class="cur">' + esc(state.meta.currency) + "</span>" + s[0] + '<span class="dec">.' + s[1] + "</span>";
@@ -1505,7 +1563,7 @@
       (row, p) => {
         const av = row.querySelector(".av");
         av.style.setProperty("--c", colorOf(p.id));
-        av.textContent = (personName(p.id)[0] || "?").toUpperCase();
+        av.textContent = avLabel(p.id);
         const input = row.querySelector("input");
         setVal(input, p.name);
         input.disabled = !admin || peopleLocked;
@@ -1614,16 +1672,20 @@
       const notes = [qty(it.qty) > 1 ? "×" + qty(it.qty) : "", extra, it.noService ? "No service" : ""].filter(Boolean).join(" · ");
       row.querySelector(".name-text").replaceChildren(mk("span", "nt", String(it.name || "").trim() || "Item"), ...(notes ? [mk("small", null, notes)] : []));
     }
-    // Who had it, as initial bubbles: up to 3, then "+2".
+    // Who had it, as bubbles: up to 3, or 2 and a "+2" bubble, so it always fits its column. A tap names them all.
     function setWho(box, ids) {
       const shown = ids.length > 3 ? ids.slice(0, 2) : ids, kids = [];
       if (ids.length) {
         const stack = mk("span", "stack");
         stack.append(...shown.map(avatarNode));
+        if (ids.length > shown.length) stack.append(mk("span", "av sm more", "+" + (ids.length - shown.length)));
         kids.push(stack);
-        if (ids.length > shown.length) kids.push(mk("span", null, "+" + (ids.length - shown.length)));
       }
       box.replaceChildren(...kids);
+      box.dataset.act = "who";
+      box.dataset.who = ids.join(",");
+      box.setAttribute("role", "button");
+      box.setAttribute("aria-label", ids.length ? namesList(ids) : "Nobody yet");
     }
 
     // Scan mode: the box claims units of the item; the foot shows who has claimed what and what's left.
@@ -2099,6 +2161,10 @@
       case "monzo": return editPayLinks(id);
       case "addMyMonzo": return editPayLinks(myself());
       case "payLink": return payLinkSheet(b.dataset.k, b.dataset.to, +b.dataset.amt);
+      case "who": {   // the bubbles on an item: who's on it, in full
+        const ids = (b.dataset.who || "").split(",").filter((x) => state.people[x]);
+        return ids.length ? toast(namesList(ids)) : undefined;
+      }
       case "unlink":
         if (!(await ask("Unlink " + personName(id) + "?", "The phone that picked this name is released, so the right person can pick it.", "Unlink"))) return;
         return write({ ["claims/" + id]: null, ["devices/" + claimedBy(id)]: null });
@@ -2172,6 +2238,9 @@
             }
           }
         }
+        // several of it: a row each, so whoever shared one of them can tap that one
+        const rows = scanMode() ? splitPaths(id) : null;
+        if (rows) { const q = qty(it.qty); write({ ...rows, ["items/" + id + "/draft"]: null }); return toast("Added as " + q + " rows, one each"); }
         write({ ["items/" + id + "/draft"]: null });
         const who = Object.keys(state.items[id].people || {}).filter((p) => state.people[p]).map(personName);
         return toast(who.length && !scanMode() ? "Added for " + (who.length > 1 ? who.slice(0, -1).join(", ") + " and " + who[who.length - 1] : who[0]) : "Added to the bill");
@@ -2442,7 +2511,7 @@
   // items (once they've said who they are), and from the ? after that.
   function howToClaim() {
     const me = meId(), other = sorted(state.people).map((p) => p.id).find((id) => id !== me);
-    const av = (pid, cls) => '<span class="av sm ' + (cls || "") + '" style="--c:' + (pid ? colorOf(pid) : "#999") + '">' + esc(pid ? (personName(pid)[0] || "?").toUpperCase() : "?") + "</span>";
+    const av = (pid, cls) => '<span class="av sm ' + (cls || "") + '" style="--c:' + (pid ? colorOf(pid) : "#999") + '">' + esc(pid ? avLabel(pid) : "?") + "</span>";
     // a row: the box (what it says before and after the tap), the item, who has it, its price, and the finger
     const demo = (kind, before, after) => '<div class="how-demo how-' + kind + '"><div class="how-row">' +
       '<span class="claim"><b class="how-a">' + before + '</b><b class="how-b">' + after + "</b></span>" +

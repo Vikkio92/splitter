@@ -576,8 +576,10 @@ html:where([data-app="splitter"]) { -webkit-text-size-adjust: 100%; }
 :where([data-app="splitter"]) .tile span { display: block; font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: .02em; }
 :where([data-app="splitter"]) .tile input { background: transparent; border: 0; padding: 2px 0 0; font: 600 20px/1.3 var(--display-font); border-radius: 0; }
 :where([data-app="splitter"]) .tile input:focus { border: 0; box-shadow: inset 0 -2px 0 var(--focus); }
-:where([data-app="splitter"]) .av { --c: #999; width: 30px; height: 30px; border-radius: 50%; background: var(--c); color: #111; display: inline-grid; place-items: center; font: 700 13px/1 var(--display-font); flex: none; }
-:where([data-app="splitter"]) .av.sm { width: 20px; height: 20px; font-size: 10px; }
+:where([data-app="splitter"]) .av { --c: #999; width: 30px; height: 30px; border-radius: 50%; background: var(--c); color: #111; display: inline-grid; place-items: center; font: 700 10.5px/1 var(--display-font); letter-spacing: -.03em; white-space: nowrap; overflow: hidden; flex: none; }
+/* the first three letters of the name (Vit), so it's clear whose bubble it is */
+:where([data-app="splitter"]) .av.sm { width: 20px; height: 20px; font-size: 7.5px; }
+:where([data-app="splitter"]) .av.more { --c: var(--surface); color: var(--text); }   /* "+2": the rest, named with a tap */
 :where([data-app="splitter"]) .prow { display: flex; align-items: center; gap: 10px; }
 :where([data-app="splitter"]) .prow + .prow { margin-top: 8px; }
 :where([data-app="splitter"]) .prow input { flex: 1; font-weight: 600; }
@@ -708,7 +710,7 @@ html:where([data-app="splitter"]) { -webkit-text-size-adjust: 100%; }
 :where([data-app="splitter"]) .how-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :where([data-app="splitter"]) .how-price { font: 600 17px var(--display-font); font-variant-numeric: tabular-nums; }
 :where([data-app="splitter"]) .how-row .who { display: flex; }
-:where([data-app="splitter"]) .how-row .who .av { margin-left: -7px; box-shadow: 0 0 0 2px var(--fill); }
+:where([data-app="splitter"]) .how-row .who .av { margin-left: -4px; box-shadow: 0 0 0 2px var(--fill); }
 :where([data-app="splitter"]) .how-me { animation: how-after 4s infinite; }
 :where([data-app="splitter"]) .how-claim .how-row { animation: how-missing 4s infinite; }
 :where([data-app="splitter"]) .how-leave .claim { animation-name: how-box-off; }
@@ -744,8 +746,13 @@ html:where([data-app="splitter"]) { -webkit-text-size-adjust: 100%; }
 :where([data-app="splitter"]) .money .each { position: absolute; right: 0; top: 100%; margin-top: -5px; font: 600 11px/1 var(--font); color: var(--muted); pointer-events: none; }
 :where([data-app="splitter"]) .item:not(.locked) .money .each { display: none; }
 :where([data-app="splitter"]) .item .who { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
-:where([data-app="splitter"]) .item .who .stack { display: flex; padding-left: 7px; }
-:where([data-app="splitter"]) .item .who .av { margin-left: -7px; box-shadow: 0 0 0 2px var(--surface-2); }   /* ringed in the tile's own colour */
+:where([data-app="splitter"]) .item .who .stack { display: flex; padding-left: 4px; }
+/* overlapping by 4px: three of them fill the 52px column exactly, so nothing else moves */
+:where([data-app="splitter"]) .item .who .av { margin-left: -4px; box-shadow: 0 0 0 2px var(--surface-2); }   /* ringed in the tile's own colour */
+/* the next bubble covers this one's right edge (4px and its ring), so its letters sit in the part that shows */
+:where([data-app="splitter"]) .who .stack .av:not(:last-child) { box-sizing: border-box; padding-right: 6px; }
+/* a tap on them names everyone on the item; the padding makes it easier to hit without making the row taller */
+:where([data-app="splitter"]) .item .who { cursor: pointer; padding: 8px 0; margin: -8px 0; -webkit-tap-highlight-color: transparent; }
 :where([data-app="splitter"]) .item .who { gap: 3px; }
 :where([data-app="splitter"]) .item.locked .item-foot:not([hidden]) { margin-top: 4px; }
 :where([data-app="splitter"]) .item.locked input { padding-top: 2px; padding-bottom: 2px; }
