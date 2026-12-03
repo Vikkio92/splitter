@@ -1894,7 +1894,7 @@
       } else if (net < 0) {
         const canAdd = you && !payApps(who) && (billId ? !!meId() : true);
         h += '<div class="banner owed"><div class="lead">' + (you ? "You're" : name + " is") + ' owed</div><div class="amt">' + money(-net) + "</div>" +
-          r.transfers.filter((t) => t.to === who).map((t) => '<div class="to">' + avatar(t.from, true) + "<span>from " + esc(personName(t.from)) + forWho(t.from) + "</span><b>" + money(t.amt) + "</b></div>").join("") +
+          r.transfers.filter((t) => t.to === who).map((t) => '<div class="to">' + avatar(t.from, true) + "<span>from " + esc(personName(t.from)) + "</span><b>" + money(t.amt) + "</b>" + forWho(t.from) + "</div>").join("") +
           (canAdd ? '<button class="btn pay" data-act="addMyMonzo">Add your Monzo or Revolut so they can pay you in one tap</button>' : "") + "</div>";
       } else {
         h += '<div class="banner settled"><div class="lead">' + (you ? "You're" : name + " is") + ' all square</div><div class="amt">' + money(0) + "</div>Nothing to pay or collect.</div>";
@@ -2068,8 +2068,8 @@
 
     if (r.transfers.length) {
       h += '<div class="subhead">Who pays whom</div>' + r.transfers.map((t) =>
-        '<div class="transfer">' + avatar(t.from, true) + "<span>" + esc(personName(t.from)) + forWho(t.from) + "</span>" + ICON.arrow + avatar(t.to, true) + esc(personName(t.to)) +
-        "<b>" + money(t.amt) + "</b></div>").join("");
+        '<div class="transfer">' + avatar(t.from, true) + "<span>" + esc(personName(t.from)) + "</span>" + ICON.arrow + avatar(t.to, true) + esc(personName(t.to)) +
+        "<b>" + money(t.amt) + "</b>" + forWho(t.from) + "</div>").join("");   // "(for Mathilde and Michael)": a line of its own, under
     }
     const canLock = canAdmin() && !state.meta.locked, toFix = checks(r).filter((c) => c.ok === false).length;
     h += '<div class="actions"><button class="btn dark" data-act="share">' + ICON.share + "Summary</button>" +

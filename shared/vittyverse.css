@@ -666,6 +666,12 @@ html:where([data-app="splitter"]) { -webkit-text-size-adjust: 100%; }
 :where([data-app="splitter"]) .banner.pf-req .lead { display: flex; align-items: center; gap: 8px; }
 :where([data-app="splitter"]) .banner .actions { margin-top: 10px; }
 :where([data-app="splitter"]) .pf-for { font-size: 13px; opacity: .75; white-space: nowrap; }
+/* in a payment's row, "(for Mathilde and Michael)" is a line of its own under the row, lined up with the names, so
+   the row itself is as short as the others and the amount always stays whole and inside it */
+:where([data-app="splitter"]) .transfer, :where([data-app="splitter"]) .banner .to { flex-wrap: wrap; row-gap: 0; }
+:where([data-app="splitter"]) .transfer > span, :where([data-app="splitter"]) .banner .to > span { min-width: 0; }
+:where([data-app="splitter"]) .transfer b, :where([data-app="splitter"]) .banner .to b { flex: none; padding-left: 4px; }
+:where([data-app="splitter"]) .transfer .pf-for, :where([data-app="splitter"]) .banner .to .pf-for { flex: 1 0 100%; padding-left: 28px; white-space: normal; }
 :where([data-app="splitter"]) .btn.pf-yes { background: var(--owe); color: #fff; }
 :where([data-app="splitter"]) .btn.pf-ask { width: 100%; margin-top: 8px; }
 :where([data-app="splitter"]) .pf-wait { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; padding: 8px 0 0; margin-top: 4px; border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent); }
