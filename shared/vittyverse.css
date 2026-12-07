@@ -239,6 +239,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .card { background: var(--surface); border-radius: var(--r-lg); padding: 16px; margin: 12px 0; box-shadow: var(--shadow); }
 .page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .list { background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow); overflow: hidden; padding: 0 16px; }
+.list + .list { margin-top: 12px; }   /* two lists in a row stand apart as cards do (.card's 12px) */
 .li { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 11px 0; min-height: 52px; }
 .li + .li { border-top: 0.5px solid var(--line); }
 .li .t { font-weight: 500; font-size: 16px; }
@@ -250,6 +251,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .badge.always, .badge.more { background: var(--good-bg); color: var(--good); }
 .badge.less, .badge.missing { background: var(--warn-bg); color: var(--warn); }
 .badge.never { background: var(--danger); color: #fff; }
+/* a badge by a section's heading or a row's name (Watcher's Owner, on what only the owner sees): smaller, beside it */
+.subhead .badge, .li .t .badge { margin-left: 7px; font-size: 10px; padding: 2px 7px; vertical-align: 1px; }
 .search, .field input[type=text], .field input[type=url], .field input[type=password], .field select, .field textarea { font: inherit; font-size: 17px; color: var(--text); background: var(--fill); border: 1.5px solid transparent; border-radius: var(--r-sm); padding: 9px 12px; min-width: 0; width: 100%; -webkit-appearance: none; appearance: none; }
 .search { background: var(--fill); box-shadow: none; padding: 9px 12px 9px 36px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8a8e' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: 11px center; background-size: 17px; }
 .sheet .search { background-color: var(--fill); box-shadow: none; }
@@ -441,6 +444,17 @@ main.wide { max-width: 1120px; padding: 0 clamp(16px, 4vw, 32px); }
 @keyframes vv-state-busy { 50% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { .vv-state.busy::before { animation: none; } }
 .vv-state-detail { color: var(--muted); }
+/* how full a disk is (VV.storage): one bar of parts with a 2px gap between, the free room as its track, and a key */
+.vv-storage-bar { display: flex; gap: 2px; height: 10px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.vv-storage-bar i { display: block; height: 100%; flex: none; }
+.vv-storage-bar i:not([style*="width: 0%"]) { min-width: 3px; }
+.vv-storage-bar .p0, .vv-storage-key .p0 b { background: var(--accent); }
+.vv-storage-bar .p1, .vv-storage-key .p1 b { background: var(--muted); }
+.vv-storage-key .free b { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }
+.vv-storage-key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: 13px; color: var(--muted); }
+.vv-storage-key span { display: inline-flex; align-items: center; gap: 6px; }
+.vv-storage-key b { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.vv-storage-key em { font-style: normal; color: var(--text); font-variant-numeric: tabular-nums; }
 /* hold for options (VV.hold): no picture menu or text selection on the item, and a little give while it's held */
 .vv-holdable, .vv-holdable * { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-user-drag: none; }
 .vv-holdable { transition: transform .2s var(--spring, ease); }
@@ -1598,6 +1612,14 @@ html:has(body.playing) { overflow: hidden; overscroll-behavior: none; }
 :where([data-app="watcher"]) .sheet .field + .list, :where([data-app="watcher"]) .sheet .menu + .subhead { margin-top: 14px; }
 :where([data-app="watcher"]) .sheet .list + .field { margin-top: 18px; }
 :where([data-app="watcher"]) .sheet .list + .list { margin-top: 14px; }
+/* people: you and whoever the PC is shared with (Settings' You, an episode's Watched by): their picture or initial */
+:where([data-app="watcher"]) .w-face { width: 34px; height: 34px; border-radius: 50%; flex: none; display: inline-grid; place-items: center; overflow: hidden; background: var(--accent); color: #fff; font: 700 15px/1 var(--display-font); }
+:where([data-app="watcher"]) .w-face img { width: 100%; height: 100%; object-fit: cover; display: block; }
+:where([data-app="watcher"]) .w-face.big { width: 128px; height: 128px; font-size: 52px; }
+:where([data-app="watcher"]) .w-face-preview { display: flex; justify-content: center; margin: 6px 0 18px; }
+:where([data-app="watcher"]) .w-people .subhead { margin-top: 18px; }
+:where([data-app="watcher"]) .w-finished { display: inline-flex; align-items: center; gap: 4px; color: var(--good); }
+:where([data-app="watcher"]) .w-finished .i { width: 16px; height: 16px; }
 :where([data-app="watcher"]) .sheet form { margin-bottom: 10px; }
 :where([data-app="watcher"]) .field textarea { resize: vertical; font-size: 15px; line-height: 1.4; }
 :where([data-app="watcher"]) .sheet .li .s { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

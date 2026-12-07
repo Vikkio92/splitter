@@ -409,6 +409,19 @@
   const state = (kind, label, detail = "") =>
     `<span class="vv-state ${escapeHtml(kind)}">${escapeHtml(label)}</span>${detail ? `<span class="vv-state-detail">${escapeHtml(detail)}</span>` : ""}`;
 
+  // ---------- how full a disk is ----------
+  // As iPhone Storage shows it: one bar split into what's there, then the free room, and a key under it with each part's
+  // size. VV.storage([[label, bytes], ...], total, freeLabel) -> HTML. The first part is in the app's colour, a second in
+  // grey, and what's left of total (Free, or freeLabel) is the bar's own track.
+  const bytesText = (n) => n >= 1e12 ? `${(n / 1e12).toFixed(2).replace(/0$/, "")} TB` : n >= 1e9 ? `${n >= 1e11 ? Math.round(n / 1e9) : (n / 1e9).toFixed(1)} GB` : `${Math.max(0, Math.round(n / 1e6))} MB`;
+  const storage = (parts, total, freeLabel = "Free") => {
+    const used = parts.reduce((s, [, b]) => s + b, 0);
+    const pct = (b) => total > 0 && b > 0 ? Math.min(100, Math.max(0, b / total * 100)).toFixed(2) : 0;
+    const key = [...parts.map(([label, b], i) => [label, b, `p${i}`]), [freeLabel, Math.max(0, total - used), "free"]];
+    return `<div class="vv-storage"><div class="vv-storage-bar">${parts.map(([, b], i) => `<i class="p${i}" style="width: ${pct(b)}%"></i>`).join("")}</div>` +
+      `<div class="vv-storage-key">${key.map(([label, b, cls]) => `<span class="${cls}"><b></b>${escapeHtml(label)}<em>${bytesText(b)}</em></span>`).join("")}</div></div>`;
+  };
+
   // ---------- hold for options ----------
   // Holding an item (a show, an episode) opens its own options, never the browser's menu for its picture (Share, Save
   // to Photos): VV.hold(el, fn). A right-click does the same with a mouse. The tap that ends a hold doesn't also count.
@@ -545,5 +558,5 @@
     return ring;
   }
 
-  window.VV = { copy, swap, dismiss, keep, noZoom, reduced, themeControl, setTheme, isDark, logo: () => LOGO, mark: () => MARK, madeWith, enter, flash, pulse, pullToRefresh, hold, press, swipe, state };
+  window.VV = { copy, swap, dismiss, keep, noZoom, reduced, themeControl, setTheme, isDark, logo: () => LOGO, mark: () => MARK, madeWith, enter, flash, pulse, pullToRefresh, hold, press, swipe, state, storage };
 })();
