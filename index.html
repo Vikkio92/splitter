@@ -197,6 +197,7 @@
     trash: '<svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
     sun: '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
     moon: '<svg class="i" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>',
+    qr: '<svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3M21 14v.01M14 21h3M20.5 17.5v3.5"/></svg>',
   };
 
   // ---------- state ----------
@@ -306,10 +307,11 @@
   function note(what) { trail.push(Math.round(performance.now()) + " " + what); if (trail.length > 80) trail.shift(); }
   function write(paths, deniedMsg) {
     note("write " + Object.keys(paths).map((p) => p + "=" + (paths[p] === null ? "null" : typeof paths[p] === "object" ? "{" + Object.keys(paths[p]).join(",") + "}" : typeof paths[p])).join(" "));
-    if (remote) { remote.write(paths, deniedMsg); return; }
+    if (remote) return remote.write(paths, deniedMsg);   // a promise: whether it saved
     Object.keys(paths).forEach((p) => setPath(state, p.split("/"), paths[p]));
     lsSet(LOCAL_PREFIX + localId, JSON.stringify(state));
     render();
+    return Promise.resolve(true);
   }
 
   function meId() {
@@ -431,7 +433,7 @@
     sheet({ title, text, buttons: [{ label: "Cancel", value: false }, { label: ok, value: true, kind }] });
 
   // ---------- bills on this phone ----------
-  // [{ id, kind: "local" | "shared", name, role: "admin" | "guest", locked, at }], newest first.
+  // [{ id, kind: "local" | "shared" | "offline", name, role: "admin" | "guest", locked, at }], newest first.
   function bills() { try { return JSON.parse(lsGet(BILLS)) || []; } catch (e) { return []; } }
   function saveBills(list) { lsSet(BILLS, JSON.stringify(list)); }
   function upsertBill(entry) {
@@ -440,7 +442,7 @@
     else list.unshift(Object.assign({ at: Date.now() }, entry));
     saveBills(list);
   }
-  function dropBill(id) { saveBills(bills().filter((b) => b.id !== id)); lsSet(LOCAL_PREFIX + id, null); }
+  function dropBill(id) { saveBills(bills().filter((b) => b.id !== id)); lsSet(LOCAL_PREFIX + id, null); lsSet(OFFLINE_PREFIX + id, null); }
   function currentId() { return billId || localId; }
   // Join codes: 6 characters, no look-alikes (0/O, 1/I/L).
   const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -525,6 +527,7 @@
     home = false;
     const e = bills().find((b) => b.id === id);
     if (!e) return goHome();
+    if (e.kind === "offline") return startOffline(id);
     if (e.kind === "local" || !window.FIREBASE_CONFIG) return startLocal(id);
     state = normalize(null); loaded = false; billId = id; isAdmin = !!lsGet(KEYS + id);
     lsSet(CURRENT, id);
@@ -562,7 +565,7 @@
   function billRows(cur) {
     const when = (t) => new Date(t || Date.now()).toLocaleDateString(undefined, { day: "numeric", month: "short" });
     return bills().map((b) => {
-      const sub = b.kind === "local" ? "Only on this phone" : (b.role === "guest" ? "Guest" : "Admin") + " · " + (b.locked ? "Locked" : "Open");
+      const sub = b.kind === "local" ? "Only on this phone" : b.kind === "offline" ? "Guest · Offline copy" : (b.role === "guest" ? "Guest" : "Admin") + " · " + (b.locked ? "Locked" : "Open");
       return '<div class="bill-row' + (b.id === cur ? " on" : "") + '" data-pick="' + esc(b.id) + '" role="button" tabindex="0">' +
         '<span class="bill-ico">' + (b.kind === "local" ? ICON.phone : ICON.users) + "</span>" +
         '<span class="bill-txt"><b>' + esc(billName(b)) + "</b><small>" + sub + " · " + expiresIn(b) + "</small></span>" +
@@ -599,6 +602,7 @@
       if (!(await ask("Delete “" + billName(e) + "” for everyone?", "You're its admin, so it's deleted from everyone's phone and from the database. This can't be undone.", "Delete for everyone", "danger"))) return;
     } else {
       const text = e.kind === "local" ? "It only exists on this phone, so it'll be gone for good."
+        : e.kind === "offline" ? "What you claimed on this copy is removed too, unless the admin has scanned your code."
         : "It's removed from this phone only. You can rejoin with the link or code while the bill exists.";
       if (!(await ask("Remove “" + billName(e) + "”?", text, "Remove", "danger"))) return;
     }
@@ -632,7 +636,7 @@
   }
   // Bills only on this phone expire too.
   function pruneLocalBills() {
-    bills().filter((b) => b.kind === "local" && expiresAt(b) < Date.now()).forEach((b) => dropBill(b.id));
+    bills().filter((b) => (b.kind === "local" || b.kind === "offline") && expiresAt(b) < Date.now()).forEach((b) => dropBill(b.id));
   }
   // Bills deleted while this phone wasn't looking are tidied away on launch.
   async function pruneGoneBills() {
@@ -662,7 +666,7 @@
   }
   function fillPay() {
     const id = currentId(), me = myself(), saved = savedPay();
-    if (!loaded || !id || !me || !state.people[me] || !Object.keys(saved).length) return;
+    if (!loaded || isOffline() || !id || !me || !state.people[me] || !Object.keys(saved).length) return;
     let done = {}; try { done = JSON.parse(lsGet(PAY_FILLED + id)) || {}; } catch (e) {}
     const p = {}, mine = state.people[me];
     Object.keys(saved).forEach((k) => {
@@ -943,9 +947,37 @@
     const next = single(it) ? (cur ? 0 : 1) : left > 0 ? cur + 1 : 0;
     if (!cur && !next) return toast("Someone has already claimed this");
     const p = { ...rev };
-    if (next) { p[base + "units/" + pid + "/n"] = next; if (u && u.in) p[base + "units/" + pid + "/in"] = null; }
+    if (next && !cur && fromBox && isOffline() && !sharersOf(it).length) {
+      // No signal: nobody can see who else is claiming, so say who it was shared with now (see planReply)
+      const w = await whoHad(it, pid);
+      if (!w) return;
+      p[base + "units/" + pid] = Object.keys(w).length ? { n: next, with: w } : { n: next };
+    } else if (next) { p[base + "units/" + pid + "/n"] = next; if (u && u.in) p[base + "units/" + pid + "/in"] = null; }
     else { p[base + "units/" + pid] = null; splitOpen.delete(id); }
     write(p, "Someone claimed this at the same moment. Check what's left and tap again");
+  }
+  // "Who had the Garlic naan?" on an offline copy: Just me, or the people it was shared with: {} or {person: true}, or
+  // null if the sheet was closed.
+  async function whoHad(it, me) {
+    const name = String(it.name || "").trim() || "item", chosen = new Set();
+    const chips = sorted(state.people).filter((x) => x.id !== me).map((x) =>
+      '<button class="chip" data-who="' + x.id + '">' + avatar(x.id, true) + esc(personName(x.id)) + "</button>").join("");
+    const shown = sheet({
+      title: "Who had the " + name + "?", body: '<div class="chips wrap who-had">' + chips + "</div>",
+      buttons: [{ label: "Just me", value: "me" },
+        { label: "Shared", kind: "primary", stay: true, run: () => (chosen.size ? closeSheet("shared") : toast("Tap who you shared it with")) }],
+    });
+    const box = $("#mBody .who-had"), btn = $("#mActions .btn:last-child");
+    box.addEventListener("click", (e) => {
+      const c = e.target.closest("[data-who]");
+      if (!c) return;
+      const id = c.dataset.who;
+      if (chosen.has(id)) chosen.delete(id); else chosen.add(id);
+      c.classList.toggle("on", chosen.has(id));
+      btn.textContent = chosen.size ? "With " + namesList([...chosen]) : "Shared";
+    });
+    const v = await shown;
+    return v === "me" ? {} : v === "shared" ? Object.fromEntries([...chosen].map((x) => [x, true])) : null;
   }
 
   // Press and hold the box (or, for the admin, a name under the item they're editing): how many shares of it are
@@ -1165,6 +1197,7 @@
           await auth.authStateReady();
           if (!auth.currentUser) await U.signInAnonymously(auth);
           const me = auth.currentUser.uid;
+          lsSet(LAST_UID, me);   // so a bill scanned with no signal knows which name was this phone's
           const failed = (e) => toast(/permission/i.test(e.message) ? "Only the bill's admin can change that" : "Not saved: " + e.message);
           return {
             uid: me, app,
@@ -1175,7 +1208,7 @@
                 D.onValue(D.ref(db, ".info/connected"), (s) => onStatus(!!s.val())),
               ];
               return {
-                write: (p, deniedMsg) => D.update(r, p).catch((e) => (deniedMsg && /permission/i.test(e.message) ? toast(deniedMsg) : failed(e))),
+                write: (p, deniedMsg) => D.update(r, p).then(() => true, (e) => { deniedMsg && /permission/i.test(e.message) ? toast(deniedMsg) : failed(e); return false; }),
                 close: () => offs.forEach((off) => off()),
               };
             },
@@ -1254,6 +1287,7 @@
       if (v === null) return billGone(id);
       if (v.meta && v.meta.expires && v.meta.expires < Date.now()) return billGone(id, true);
       state = normalize(v); loaded = true; render();
+      if (lsGet(OFFLINE_PREFIX + id)) reconcile(id);   // claimed on an offline copy: add what the admin didn't scan
     }, (s) => { online = s; renderBar(); });
     render();
   }
@@ -1261,6 +1295,7 @@
   function leaveShared() {
     if (remote) remote.close();
     remote = null; billId = null; loaded = true; isAdmin = true; adminKey = null;
+    if (authUid === OFFLINE_UID) authUid = null;
     history.replaceState(null, "", location.pathname + location.search);
   }
 
@@ -1304,14 +1339,18 @@
     inviteSheet();
   }
 
-  function inviteSheet() {
+  async function inviteSheet() {
     const code = state.meta.code, url = shareUrl(false);
-    const body = code ? '<p class="code-label">Join code</p><div class="code-big">' + formatCode(code) + "</div>" : null;
+    const offline = isAdmin && scanMode() && !state.meta.locked
+      ? '<button class="btn wide-btn" data-pick="@offline">' + ICON.qr + "Offline code</button>" : "";
+    const body = (code ? '<p class="code-label">Join code</p><div class="code-big">' + formatCode(code) + "</div>" : "") + offline || null;
     const text = "Join my bill on Splitter.ino" + (code ? " with code " + formatCode(code) + "," : "") + " or open:";
     const buttons = [{ label: "Copy link", value: true, run: () => copyLink(url), stay: true }];
     if (navigator.share) buttons.push({ label: "Share…", value: true, kind: "primary", icon: ICON.share, run: () => navigator.share({ title: "Splitter.ino", text, url }).catch(() => {}) });
     else buttons.push({ label: "Done", value: true, kind: "primary" });
-    return sheet({ title: "Invite friends", text: "Send the link, or have them tap Join bill and enter the code.", body, link: url, buttons });
+    const v = await sheet({ title: "Invite friends", text: "Send the link, or have them tap Join bill and enter the code.", body, link: url, buttons });
+    if (v === "@offline") offlineSheet();
+    return v;
   }
 
   async function joinBill() {
@@ -1319,9 +1358,11 @@
     const raw = await sheet({
       title: "Join a bill", text: "Enter the code you were given.",
       input: { placeholder: "e.g. K7QH 2MXP", caps: true },
+      body: '<button class="btn wide-btn" data-pick="@scan">' + ICON.qr + "Scan code</button>",
       buttons: [{ label: "Cancel", value: null }, { label: "Join", value: true, kind: "primary" }],
     });
     if (raw === null) return;
+    if (raw === "@scan") return scanBill();
     const code = raw.toUpperCase().replace(/[^A-Z0-9]/g, "");
     if (code.length !== 8 && code.length !== 6) return info("That code doesn't look right", "Codes are 8 letters and numbers.");
     let id;
@@ -1331,6 +1372,366 @@
     if (!id) return info("No bill with that code", "Check the code with whoever shared it. Settled bills are deleted along with their code.");
     upsertBill({ id, kind: "shared" });
     switchTo(id);
+  }
+
+  // ---------- no signal: the bill by QR code ----------
+  // A guest with no signal scans the bill off the admin's phone (Share, Offline code: the bill as QR codes, a few in
+  // turn when it's big), claims on that copy, and shows a code back with what they claimed (I'm done), which the
+  // admin scans. Once the guest's phone has signal it joins the live bill by itself and adds whatever the admin
+  // didn't scan. The copy is a bill of kind "offline": OFFLINE_PREFIX + id holds { snap: the bill as scanned, bill:
+  // with this phone's changes }. On it this phone is OFFLINE_UID, so picking a name and claiming work as online.
+  const OFFLINE_PREFIX = "splitter-offline:", OFFLINE_UID = "offline", LAST_UID = "splitter-uid", OFFLINE_TUT = "splitter-offline-tut";
+  const QR_CHUNK = 600;   // characters per QR code at most: few enough for a phone to read off another phone's screen
+  const isOffline = () => !!(remote && remote.offline);
+  function offlineCopy(id) { try { return JSON.parse(lsGet(OFFLINE_PREFIX + id)); } catch (e) { return null; } }
+
+  // What goes in a code, and back: JSON, deflated, in base64url, in pieces "SPL1.<tag>.<k>.<n>.<piece>". The tag is
+  // "b" (a bill) or "r" (a reply) and three random characters, so the pieces of two codes never mix.
+  const CODE_RE = /^SPL1\.([br][a-z0-9]{3})\.(\d{1,2})\.(\d{1,2})\.([A-Za-z0-9_-]+)$/;
+  const b64 = (bytes) => {
+    let s = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  };
+  const unb64 = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+  const through = (bytes, stream) => new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer().then((b) => new Uint8Array(b));
+  async function toCodes(kind, obj) {
+    const raw = new TextEncoder().encode(JSON.stringify(obj));
+    let text = "j" + b64(raw);
+    try { text = "z" + b64(await through(raw, new CompressionStream("deflate"))); } catch (e) { /* a browser without it: as it is */ }
+    const tag = kind + uid(3), n = Math.ceil(text.length / QR_CHUNK), size = Math.ceil(text.length / n);   // pieces of a size
+    if (n > 99) throw new Error("The bill is too big for QR codes");
+    return Array.from({ length: n }, (_, k) => "SPL1." + tag + "." + (k + 1) + "." + n + "." + text.slice(k * size, (k + 1) * size));
+  }
+  async function fromCodes(text) {
+    const bytes = unb64(text.slice(1));
+    return JSON.parse(new TextDecoder().decode(text[0] === "z" ? await through(bytes, new DecompressionStream("deflate")) : bytes));
+  }
+  // QR codes on screen (VV.qrSvg), in turn when there are several, with a dot for each, while the sheet is open
+  async function showCodes(box, codes) {
+    const svgs = await Promise.all(codes.map((c) => VV.qrSvg(c, "L")));
+    box.innerHTML = '<div class="vv-qr qr-tile"></div>' + (codes.length > 1 ? '<div class="qr-dots">' + codes.map(() => "<i></i>").join("") + "</div>" : "");
+    let k = 0;
+    const draw = () => {
+      box.firstChild.innerHTML = svgs[k];
+      box.querySelectorAll(".qr-dots i").forEach((d, i) => d.classList.toggle("on", i === k));
+    };
+    draw();
+    if (codes.length < 2) return;
+    const t = setInterval(() => {
+      if (!box.isConnected || $("#modal").hidden) return clearInterval(t);
+      k = (k + 1) % codes.length;
+      draw();
+    }, 900);
+  }
+  // The camera (VV.qrScan) until it has every piece of a code of `kind` ("b" or "r"): what was in it, or null
+  function scanCodes(title, kind) {
+    const shown = sheet({
+      title, body: '<div class="vv-scan-frame"><video class="vv-scan" playsinline muted autoplay></video></div><p class="scan-got" id="scanGot"></p>',
+      buttons: [{ label: "Cancel", value: null }],
+    });
+    const note = $("#scanGot"), got = {};
+    let reading = false;
+    const cam = VV.qrScan($("#mBody video"), (text) => {
+      const m = CODE_RE.exec(text);
+      if (!m || reading) return;
+      if (m[1][0] !== kind) { note.textContent = kind === "b" ? "That's a guest's code, not the bill's" : "That's the bill's code, not a guest's"; return; }
+      const k = +m[2], n = +m[3], pieces = got[m[1]] = got[m[1]] || [];
+      if (k < 1 || k > n) return;
+      pieces[k - 1] = m[4];
+      const have = pieces.filter(Boolean).length;
+      if (have < n) { note.textContent = "Got " + have + " of " + n; return; }
+      reading = true;
+      fromCodes(pieces.join("")).then((v) => { if (closeSheet) closeSheet(v); },
+        () => { reading = false; delete got[m[1]]; note.textContent = "That didn't read right. Try again"; });
+    });
+    cam.ready.catch((e) => {
+      note.textContent = e && e.name === "NotAllowedError" ? "Splitter isn't allowed to use the camera" : "The camera didn't start: " + ((e && e.message) || e);
+    });
+    return shown.then((v) => { cam.stop(); return v && typeof v === "object" ? v : null; });
+  }
+
+  // a claim as it's compared and sent: {n} (with `with` on bills from before), {in}, or null
+  function slimUnit(u) {
+    if (!u || typeof u !== "object") return null;
+    const n = Math.min(999, Math.floor(Number(u.n) || 0));
+    if (n > 0) {
+      const w = Object.keys(u.with || {}).filter((x) => SAFE_ID.test(x)).sort();
+      return w.length ? { n, with: Object.fromEntries(w.map((x) => [x, true])) } : { n };
+    }
+    return u.in && SAFE_ID.test(String(u.in)) ? { in: String(u.in) } : null;
+  }
+  const sameUnit = (a, b) => JSON.stringify(slimUnit(a)) === JSON.stringify(slimUnit(b));
+
+  // The admin's side: the bill as it is now (confirmed items, who's on them, which names are taken), as codes.
+  function billCode() {
+    const m = state.meta, items = {}, people = {}, taken = {};
+    Object.keys(state.items).forEach((id) => {
+      const it = state.items[id], units = {};
+      if (it.draft) return;
+      Object.keys(it.units || {}).forEach((x) => { const v = slimUnit(it.units[x]); if (v) units[x] = v; });
+      items[id] = Object.assign({ name: it.name || "", price: it.price || "", qty: it.qty || "", order: it.order || 0 },
+        it.noService ? { noService: true } : {}, Object.keys(units).length ? { units } : {});
+    });
+    Object.keys(state.people).forEach((id) => { people[id] = { name: state.people[id].name || "", order: state.people[id].order || 0 }; });
+    // a taken name with the start of its phone's id, so a phone that had it before going offline is still it
+    Object.keys(state.claims).forEach((id) => { if (state.people[id]) taken[id] = String(state.claims[id]).slice(0, 6); });
+    return {
+      k: "bill", b: billId, admin: meId(), people, items, taken, done: Object.keys(state.done),
+      meta: { name: m.name || "", currency: m.currency, service: m.service || "", billTotal: m.billTotal || "", mode: "scan", peopleLocked: true, code: m.code || "", expires: m.expires || 0 },
+    };
+  }
+  async function offlineSheet() {
+    if (!billId || !isAdmin || !loaded) return;
+    const shown = sheet({
+      title: "Offline code", body: '<div class="qr-show" id="qrShow"></div>',
+      buttons: [{ label: "Close", value: null }, { label: "Scan a reply", value: "scan", kind: "primary", icon: ICON.qr }],
+    });
+    const box = $("#qrShow");
+    toCodes("b", billCode()).then((codes) => showCodes(box, codes)).catch((e) => { box.textContent = e.message; });
+    if ((await shown) !== "scan") return;
+    const r = await scanCodes("Scan a reply", "r");
+    if (r) takeReply(r);
+  }
+
+  // The guest's side: scan the bill, and open it as an offline copy. Scanned again, the copy is the new one, with what
+  // this phone had claimed on the old one.
+  async function scanBill() {
+    const v = await scanCodes("Scan the bill", "b");
+    if (!v) return;
+    if (v.k !== "bill" || !/^[a-z0-9]{16,32}$/.test(String(v.b)) || !v.meta) return info("That isn't a bill's code", "");
+    if (!(v.meta.expires > Date.now())) return info("That bill has expired", "");
+    const id = v.b, old = offlineCopy(id);
+    const bill = normalize({ meta: v.meta, people: v.people, items: v.items, done: Object.fromEntries((v.done || []).map((x) => [x, true])) });
+    bill.meta.admin = SAFE_ID.test(String(v.admin || "")) ? v.admin : "";
+    const mine = String(lsGet(LAST_UID) || "").slice(0, 6);
+    Object.keys(v.taken || {}).forEach((pid) => {
+      if (!bill.people[pid]) return;
+      const me = !!mine && v.taken[pid] === mine;   // this phone had picked it, online
+      bill.claims[pid] = me ? OFFLINE_UID : "taken";
+      if (me) bill.devices[OFFLINE_UID] = pid;
+    });
+    const snap = JSON.parse(JSON.stringify(bill));
+    const was = old && (old.bill.devices || {})[OFFLINE_UID];
+    if (was && bill.people[was] && (!bill.claims[was] || bill.claims[was] === OFFLINE_UID)) {
+      bill.claims[was] = OFFLINE_UID; bill.devices[OFFLINE_UID] = was;
+      Object.keys(bill.items).forEach((iid) => {
+        const u = slimUnit(((old.bill.items[iid] || {}).units || {})[was]);
+        if (!old.bill.items[iid]) return;
+        if (u) (bill.items[iid].units = bill.items[iid].units || {})[was] = u; else if (bill.items[iid].units) delete bill.items[iid].units[was];
+      });
+    }
+    lsSet(OFFLINE_PREFIX + id, JSON.stringify({ snap, bill, at: Date.now() }));
+    upsertBill({ id, kind: "offline", name: bill.meta.name, role: "guest", locked: false, expires: v.meta.expires });
+    switchTo(id);
+  }
+  function startOffline(id) {
+    const saved = offlineCopy(id);
+    if (!saved) { dropBill(id); return goHome(); }
+    billId = id; localId = null; isAdmin = false; adminKey = null; loaded = true; online = false; authUid = OFFLINE_UID;
+    state = normalize(saved.bill);
+    remote = {
+      offline: true, close() {},
+      write(paths) {   // to the copy on this phone
+        Object.keys(paths).forEach((p) => setPath(state, p.split("/"), paths[p]));
+        lsSet(OFFLINE_PREFIX + id, JSON.stringify(Object.assign(offlineCopy(id) || saved, { bill: state })));
+        render();
+        return Promise.resolve(true);
+      },
+    };
+    lsSet(CURRENT, id);
+    history.replaceState(null, "", location.pathname + location.search);
+    VV.swap(render);
+    goLive();
+  }
+  // What this phone changed on the copy for `pid`: { item: [before, now, 1 if someone else was on it before, how many
+  // other lines just like it (not changed here) they were on before] }
+  function offlineChanges(saved, pid) {
+    const snap = normalize(saved.snap), now = normalize(saved.bill), u = {};
+    Object.keys(now.items).forEach((iid) => {
+      const before = snap.items[iid], a = slimUnit(((before || {}).units || {})[pid]), b = slimUnit((now.items[iid].units || {})[pid]);
+      if (sameUnit(a, b)) return;
+      u[iid] = [a, b, before && claimsOf(before).some((g) => g.who.some((x) => x !== pid)) ? 1 : 0, 0];
+    });
+    Object.keys(u).forEach((iid) => {
+      const it = now.items[iid];
+      if (single(it)) u[iid][3] = Object.keys(snap.items).filter((x) => x !== iid && !u[x] && single(snap.items[x]) && sameThing(snap.items[x], it) && slimUnit((snap.items[x].units || {})[pid])).length;
+    });
+    return u;
+  }
+  // I'm done on the copy: what they claimed, as a code for the admin
+  async function replySheet() {
+    const me = meId(), saved = offlineCopy(billId), admin = state.meta.admin;
+    if (!me || !saved) return;
+    const shown = sheet({
+      title: "Your code", text: state.people[admin] ? "For " + personName(admin) + " to scan." : "", body: '<div class="qr-show" id="qrShow"></div>',
+      buttons: [{ label: "Close", value: true, kind: "primary" }],
+    });
+    const box = $("#qrShow");
+    toCodes("r", { k: "reply", b: billId, p: me, u: offlineChanges(saved, me), d: state.done[me] ? 1 : 0 })
+      .then((codes) => showCodes(box, codes)).catch((e) => { box.textContent = e.message; });
+    return shown;
+  }
+
+  // Have these claims already reached the bill? All of them are there, or (the admin scanned them and some went on
+  // another item just like it) the person is done and their claims aren't what they were.
+  // A claim on another line just like it already: they're on more of those lines than they were when the copy was made
+  // (the admin scanned their code, and the line they tapped had been taken).
+  function placedElsewhere(pid, u, iid) {
+    const it = state.items[iid];
+    if (!it || !u[iid][1] || !single(it)) return false;
+    return sorted(state.items).filter((x) => x.id !== iid && !u[x.id] && !x.draft && single(x) && sameThing(x, it) && slimUnit((x.units || {})[pid])).length > (Number(u[iid][3]) || 0);
+  }
+  function replyAdded(pid, u, fresh) {
+    const cur = (iid) => ((state.items[iid] || {}).units || {})[pid];
+    const ids = Object.keys(u).filter((iid) => state.items[iid]);
+    if (fresh && state.done[pid]) return true;   // a name nobody has picked that's done: the admin put this code's claims on it
+    return ids.every((iid) => sameUnit(cur(iid), u[iid][1]) || placedElsewhere(pid, u, iid)) || (!!state.done[pid] && !ids.every((iid) => sameUnit(cur(iid), u[iid][0])));
+  }
+  // The same claims for someone else (the name was taken): none of what they had before counts.
+  const asFresh = (u) => Object.fromEntries(Object.keys(u).filter((iid) => u[iid][1]).map((iid) => [iid, [null, u[iid][1], u[iid][2], Infinity]]));
+  // The writes that put offline claims on the live bill for `pid`, and what couldn't go as it was. With no signal
+  // nobody can see which of several identical lines (three Garlic naan) the others picked, so those lines count as
+  // one: a single item goes
+  // - on the line where someone it was shared with has said they shared theirs with this person (Doruk's "shared with
+  //   Sahil" and Sahil's "shared with Doruk" end up on one naan, whichever each tapped);
+  // - else the line they tapped, if nobody else is on it (or they shared it knowingly: someone was on it on the copy);
+  // - else another line just like it that nobody has claimed;
+  // - else (they're all claimed) the line they tapped, shared, with a note.
+  // Of a bigger item, no more than are left. An item changed for them on the bill since the copy was made is left as
+  // the bill has it, and sharing a claim that's gone becomes a claim of their own.
+  async function planReply(pid, u) {
+    const paths = {}, notes = [], used = new Set();
+    const label = (it) => String(it.name || "").trim() || "An item";
+    const put = (iid, v) => {
+      const base = "items/" + iid + "/";
+      if (!(base + "rev" in paths)) paths[base + "rev"] = (state.items[iid].rev || 0) + 1;
+      paths[base + "units/" + pid] = v;
+      used.add(iid);
+    };
+    for (const iid of Object.keys(u)) {
+      const it = state.items[iid];
+      let [was, now, others] = u[iid];
+      if (!it || it.draft) { if (now) notes.push("Something claimed offline has been taken off the bill."); continue; }
+      const cur = slimUnit((it.units || {})[pid]);
+      if (sameUnit(cur, now) || placedElsewhere(pid, u, iid)) continue;
+      if (!sameUnit(cur, was)) { notes.push(label(it) + ": changed on the bill since, so left as it is."); continue; }
+      if (!now) { put(iid, null); continue; }
+      if (now.in && now.in !== POOL && !(((it.units || {})[now.in] || {}).n > 0)) now = { n: 1 };
+      if (now.in) { put(iid, now); continue; }
+      if (single(it)) {
+        const w = Object.keys(now.with || {});
+        const lines = sorted(state.items).filter((x) => !x.draft && single(x) && sameThing(x, it) && !used.has(x.id));
+        const on = (x) => sharersOf(x).filter((y) => y !== pid);
+        const theirs = lines.find((x) => Object.keys(x.units || {}).some((c) => w.includes(c) && x.units[c].n > 0 && (x.units[c].with || {})[pid]));
+        const free = (x) => !on(x).length && (x.id === iid || !u[x.id]), tapped = Object.assign({ id: iid }, it);
+        const line = theirs || (others || free(tapped) ? tapped : null) || lines.find(free);
+        if (line) { put(line.id, now); continue; }
+        notes.push(label(it) + ": " + (lines.length > 1 ? "they were" : "it was") + " all claimed, so it's shared with " + namesList(on(it)) + ".");
+        put(iid, now);
+        continue;
+      }
+      if (pooled(it)) { put(iid, { in: POOL }); continue; }
+      // one of a bigger item, shared with someone who said they shared theirs with this person: it's theirs, joined
+      const host = Object.keys(now.with || {}).find((c) => { const x = (it.units || {})[c]; return x && x.n > 0 && (x.with || {})[pid]; });
+      if (host) { put(iid, { in: host }); continue; }
+      const room = qty(it.qty) - (claimedOf(it) - (cur && cur.n > 0 ? cur.n : 0));
+      if (now.n <= room) { put(iid, now); continue; }
+      if (room > 0) put(iid, Object.assign({}, now, { n: room }));
+      notes.push(label(it) + ": only " + Math.max(0, room) + " of the " + qty(it.qty) + (room === 1 ? " was" : " were") + " left.");
+    }
+    return { paths, notes };
+  }
+  // The admin scanned a reply. A name someone else has picked on their phone since: whose items are these?
+  async function takeReply(r) {
+    if (!r || r.k !== "reply" || !SAFE_ID.test(String(r.p)) || !r.u || typeof r.u !== "object") return info("That isn't a reply code", "");
+    if (r.b !== billId) return info("That code is for another bill", "");
+    if (state.meta.locked) return info("The bill is locked", "Unlock it to add their items.");
+    if (!state.people[r.p]) return info("Their name is no longer on the bill", "");
+    const u = {};
+    Object.keys(r.u).forEach((iid) => { const x = r.u[iid]; if (SAFE_ID.test(iid) && Array.isArray(x)) u[iid] = [slimUnit(x[0]), slimUnit(x[1]), x[2] ? 1 : 0, Math.max(0, Math.floor(Number(x[3]) || 0))]; });
+    let pid = r.p;
+    const done = r.d ? { ["done/" + pid]: true } : {};
+    if (replyAdded(pid, u)) {
+      if (r.d && !state.done[pid]) await write(done);
+      return toast(personName(pid) + "'s items are on the bill");
+    }
+    const by = state.claims[pid];
+    if (by) {
+      const free = sorted(state.people).filter((p) => !state.claims[p.id]);
+      pid = await sheet({
+        title: by === authUid ? "You're " + personName(pid) + " on this bill" : personName(pid) + " is already on another phone", text: "Whose items are these?",
+        buttons: free.map((p) => ({ label: personName(p.id), value: p.id })).concat([{ label: personName(r.p) + " anyway", value: r.p }, { label: "Cancel", value: null }]),
+      });
+      if (!pid) return;
+    }
+    const { paths, notes } = await planReply(pid, pid === r.p ? u : asFresh(u));
+    if (r.d) paths["done/" + pid] = true;
+    if (!(await write(paths, "Someone changed the bill at the same moment. Scan again"))) return;
+    notes.length ? info(personName(pid) + "'s items are on the bill", notes.join("\n")) : toast(personName(pid) + "'s items are on the bill");
+  }
+
+  // Back online: the copy becomes the live bill (openShared), and then reconcile() adds what was claimed on it.
+  let living = false;
+  async function goLive() {
+    const id = billId;
+    if (!isOffline() || living || !window.FIREBASE_CONFIG) return;
+    living = true;
+    try {
+      const be = await backend();
+      const meta = await Promise.race([be.meta(id), new Promise((ok, no) => setTimeout(() => no(new Error("no signal")), 10000))]);
+      if (billId !== id || !isOffline()) return;
+      if (!meta || (meta.expires && meta.expires < Date.now())) return billGone(id, !!meta);
+      remote = null;
+      await openShared(id).catch(() => startOffline(id));
+    } catch (e) { /* no signal yet */ } finally { living = false; }
+  }
+  setInterval(goLive, 20000);
+  addEventListener("online", () => goLive());
+  // On the live bill: say who you are (the name from the copy, if it's still free) and add what you claimed, unless
+  // the admin has scanned your code already.
+  let reconciling = false;
+  const notNow = new Set();   // copies whose name was taken, and "Not now" was the answer, this time the app is open
+  async function reconcile(id) {
+    const saved = offlineCopy(id);
+    if (!saved || reconciling || billId !== id || !loaded || isOffline()) return;
+    const finish = () => lsSet(OFFLINE_PREFIX + id, null);
+    const was = (saved.bill.devices || {})[OFFLINE_UID];
+    if (!was) return finish();   // never said who they were: nothing to add
+    reconciling = true;
+    try {
+      const u = offlineChanges(saved, was), done = !!(saved.bill.done || {})[was];
+      let pid = meId(), fresh = !!pid && pid !== was;
+      if (!pid) {
+        if (state.people[was] && !state.claims[was]) {
+          if (!(await write({ ["claims/" + was]: authUid, ["devices/" + authUid]: was }))) return;
+          pid = was;
+        } else {
+          if (notNow.has(id)) return;
+          const free = sorted(state.people).filter((p) => !state.claims[p.id]);
+          const pick = await sheet({
+            title: state.people[was] ? personName(was) + " is on another phone" : "Your name is no longer on the bill", text: "Which one is you?",
+            buttons: free.map((p) => ({ label: personName(p.id), value: p.id })).concat([{ label: "Not now", value: null }]),
+          });
+          if (!pick) { notNow.add(id); return; }
+          if (!(await write({ ["claims/" + pick]: authUid, ["devices/" + authUid]: pick }, "Someone else has just picked that name"))) return;
+          pid = pick; fresh = true;
+        }
+      }
+      const mine = fresh ? asFresh(u) : u;
+      if (!Object.keys(mine).length || replyAdded(pid, mine, fresh)) {
+        if (done && !state.done[pid] && !state.meta.locked) await write({ ["done/" + pid]: true });
+        finish();
+        return Object.keys(mine).length ? toast("Your items are on the bill") : undefined;
+      }
+      if (state.meta.locked) { finish(); return info("The bill is locked", "What you claimed offline isn't on it."); }
+      if (fresh && !(await ask("Add what you claimed offline to " + personName(pid) + "?", "", "Add"))) return finish();
+      const { paths, notes } = await planReply(pid, mine);
+      if (done) paths["done/" + pid] = true;
+      if (!(await write(paths, "Someone changed the bill at the same moment"))) return;
+      finish();
+      notes.length ? info("Your items are on the bill", notes.join("\n")) : toast("Your items are on the bill");
+    } finally { reconciling = false; }
   }
 
   // Share/copy happen straight from a tap inside the sheet, which phones require.
@@ -1619,7 +2020,7 @@
     bar.hidden = !billId;
     if (!billId) return;
     $("#dot").classList.toggle("on", online && loaded);
-    $("#statusText").textContent = !loaded ? "Connecting…" : online ? "Live" : "Offline · will sync";
+    $("#statusText").textContent = isOffline() ? "Offline copy" : !loaded ? "Connecting…" : online ? "Live" : "Offline · will sync";
     const sel = $("#meSel");
     // until the bill arrives there are no names to pick from: say so, rather than show an empty list
     setHTML(sel, loaded ? pickerOptions('<option value="">Choose…</option>') : '<option value="">Loading names…</option>');
@@ -1661,7 +2062,10 @@
     document.querySelectorAll("[data-admin]").forEach((b) => { b.hidden = !admin; });
     const guest = !!billId && !isAdmin;
     $("#helpBtn").hidden = !guest || !!state.meta.locked;
-    if (guest && loaded && !meId() && state.meta.code && PHONE_OS && !isInstalled() && !closeSheet &&
+    if (guest && isOffline() && !lsGet(OFFLINE_TUT) && !closeSheet) {   // the offline tutorial, the first time this phone has an offline copy
+      lsSet(OFFLINE_TUT, "1");
+      setTimeout(() => { if (!closeSheet && isOffline()) offlineTutorial(); }, 450);
+    } else if (guest && !isOffline() && loaded && !meId() && state.meta.code && PHONE_OS && !isInstalled() && !closeSheet &&
       (bills().find((b) => b.id === billId) || { app: true }).app !== true) {
       upsertBill({ id: billId, app: true });
       setTimeout(() => { if (!closeSheet && billId && !isAdmin && !meId()) useTheApp(); }, 450);
@@ -2796,6 +3200,13 @@
   $("#doneBtn").addEventListener("click", async () => {
     const me = meId();
     if (!billId || !me || state.meta.locked) return;
+    if (isOffline()) {
+      if (!state.done[me]) {
+        if (!last.lines[me].length && !(await ask("You haven't claimed anything", "Done anyway? If you had something, tap the box next to it first.", "I'm done"))) return;
+        await write({ ["done/" + me]: true });
+      }
+      return replySheet();
+    }
     if (state.done[me]) return info("You're done", "Whoever shared the bill can see you're done. To change anything, tap an item's box, then tap I'm done again.");
     if (!last.lines[me].length && !(await ask("You haven't claimed anything", "Done anyway? If you had something, tap the box next to it first.", "I'm done"))) return;
     write({ ["done/" + me]: true });
@@ -2846,12 +3257,30 @@
       '<span class="claim"><b class="how-a">' + before + '</b><b class="how-b">' + after + "</b></span>" +
       '<span class="how-name">Burrata</span><span class="who"><span class="stack">' + (kind === "claim" ? "" : av(other)) + av(me, "how-me") + "</span></span>" +
       '<span class="how-price">' + esc(state.meta.currency) + ' 9.50</span></div><i class="how-tap"></i></div>';
-    const steps = [
+    tutorial([
       [demo("claim", "", "1"), "Tap the box next to an item to claim it."],
       [demo("share", "", "1/2"), "If someone already claimed it, tapping the box means you shared it, and you can claim your portion."],
       [demo("hold", "1/2", "2/3"), "Paying for more than one person? Press and hold the box to select more than one share."],
       [demo("leave", "1/2", ""), "Tap the box again to remove yourself from that item."],
-    ];
+    ]);
+  }
+  // The offline Tutorial, the same way: the bill's code from the admin's phone to yours, your code back, and the copy
+  // turning into the live bill. It opens by itself the first time this phone opens an offline copy, and from the ?.
+  // Drawn in the page like the other, so it's there with no signal.
+  function offlineTutorial() {
+    const qr = '<svg class="how-qr" viewBox="0 0 21 21"><path d="M2 2h5v5H2zM14 2h5v5h-5zM2 14h5v5H2z" fill="none" stroke="currentColor" stroke-width="2"/>' +
+      '<path d="M9 1h2v3H9zM9 6h3v2H9zM9 9h2v3H9zM13 9h3v2h-3zM17 9h3v2h-3zM1 9h3v2H1zM5 9h2v2H5zM9 14h2v2H9zM13 13h2v3h-2zM16 16h4v2h-4zM13 18h2v2h-2zM9 18h2v2H9z" fill="currentColor"/></svg>';
+    const phones = (from, to) => '<div class="how-demo how-xfer"><div class="how-phone">' + qr + "<small>" + from + '</small></div><i class="how-beam"></i>' +
+      '<div class="how-phone"><span class="how-frame">' + qr + "</span><small>" + to + "</small></div></div>";
+    const live = '<div class="how-demo how-live"><span class="live"></span><span class="how-status"><b class="how-a">Offline copy</b><b class="how-b">Live</b></span></div>';
+    tutorial([
+      [phones("Admin", "You"), "No signal? Whoever shared the bill opens Share, then Offline code. On your phone, tap Join bill, then Scan code."],
+      [phones("You", "Admin"), "Claim what you had, and say who you shared things with. Then tap I'm done and let them scan your code."],
+      [live, "Once your phone has signal again, it joins the live bill by itself."],
+    ]);
+  }
+  // A Tutorial sheet: [[picture, words], …], one step at a time.
+  function tutorial(steps) {
     let step = 0;
     const show = (from = 0) => {   // from: -1 or 1, the side the step comes in from
       const box = $("#mBody .how");
@@ -2891,7 +3320,7 @@
     how.addEventListener("pointercancel", () => { x0 = null; });
     show();
   }
-  $("#helpBtn").addEventListener("click", howToClaim);
+  $("#helpBtn").addEventListener("click", () => (isOffline() ? offlineTutorial() : howToClaim()));
   $("#tabs").addEventListener("click", (e) => {
     const b = e.target.closest("[data-tab]");
     if (!b || b.dataset.tab === tabNow()) return;

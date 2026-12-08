@@ -422,6 +422,70 @@
       `<div class="vv-storage-key">${key.map(([label, b, cls]) => `<span class="${cls}"><b></b>${escapeHtml(label)}<em>${bytesText(b)}</em></span>`).join("")}</div></div>`;
   };
 
+  // ---------- QR codes ----------
+  // Showing one, VV.qrSvg(text) -> a promise of its SVG, and reading them with the camera, VV.qrScan(video, found) ->
+  // { stop, setZoom, ready }: found(text) is called with each code seen, and returning true stops the camera. Zoom is
+  // the camera's own where it has one (iOS), otherwise the middle of the picture, enlarged on screen and read at full
+  // detail. The libraries (shared/vendor: qrcode.js, jsQR.js) load the first time they're needed, from beside this file,
+  // so an app that keeps its files for offline use (Splitter's service worker) can do both without a connection.
+  const sharedBase = (document.currentScript && document.currentScript.src) || location.href;
+  const libs = {};
+  const loadLib = (file, global) => window[global] ? Promise.resolve() : (libs[file] = libs[file] || new Promise((ok, fail) => {
+    const s = document.createElement("script");
+    s.src = new URL("vendor/" + file, sharedBase).href;
+    s.onload = ok;
+    s.onerror = () => { delete libs[file]; s.remove(); fail(new Error("Couldn't load the QR code reader")); };
+    document.head.append(s);
+  }));
+  const qrSvg = (text, level = "M") => loadLib("qrcode.js", "qrcode").then(() => {
+    const q = window.qrcode(0, level);
+    q.addData(text);
+    q.make();
+    return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+  });
+  function qrScan(video, found, { zoom = 1 } = {}) {
+    let stream = null, alive = true, z = zoom, hw = null;   // hw: the camera's own zoom range, when it has one
+    const stop = () => { alive = false; if (stream) stream.getTracks().forEach((t) => t.stop()); };
+    const setZoom = (n) => {
+      z = n;
+      const track = stream && stream.getVideoTracks()[0];
+      if (hw && track) track.applyConstraints({ advanced: [{ zoom: Math.min(hw.max, Math.max(hw.min, n)) }] }).catch(() => {});
+      video.style.transform = hw ? "" : "scale(" + n + ")";
+    };
+    // the video leaving the page (its sheet closed) stops the camera
+    const watch = new MutationObserver(() => { if (stream && !video.isConnected) { stop(); watch.disconnect(); } });
+    watch.observe(document.body, { childList: true, subtree: true });
+    const ready = (async () => {
+      await loadLib("jsQR.js", "jsQR");
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+      if (!alive || !video.isConnected) return stop();
+      const track = stream.getVideoTracks()[0], caps = (track && track.getCapabilities && track.getCapabilities()) || {};
+      if (caps.zoom && caps.zoom.max > 1) hw = caps.zoom;
+      video.setAttribute("playsinline", "");
+      video.muted = true;
+      video.srcObject = stream;
+      await video.play().catch(() => {});
+      setZoom(z);
+      const canvas = document.createElement("canvas"), ctx = canvas.getContext("2d", { willReadFrequently: true });
+      const look = () => {
+        if (!alive) return;
+        const W = video.videoWidth, H = video.videoHeight;
+        if (W) {
+          // the part of the picture on screen: all of it with the camera's zoom, else the middle 1/zoom of it
+          const k = hw ? 1 : z, w = Math.round(W / k), h = Math.round(H / k);
+          canvas.width = w; canvas.height = h;
+          ctx.drawImage(video, (W - w) / 2, (H - h) / 2, w, h, 0, 0, w, h);
+          const r = window.jsQR(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: "dontInvert" });
+          if (r && r.data && found(r.data) === true) return stop();
+        }
+        setTimeout(look, 120);
+      };
+      look();
+    })();
+    ready.catch(() => stop());
+    return { stop, setZoom, ready };
+  }
+
   // ---------- hold for options ----------
   // Holding an item (a show, an episode) opens its own options, never the browser's menu for its picture (Share, Save
   // to Photos): VV.hold(el, fn). A right-click does the same with a mouse. The tap that ends a hold doesn't also count.
@@ -558,5 +622,5 @@
     return ring;
   }
 
-  window.VV = { copy, swap, dismiss, keep, noZoom, reduced, themeControl, setTheme, isDark, logo: () => LOGO, mark: () => MARK, madeWith, enter, flash, pulse, pullToRefresh, hold, press, swipe, state, storage };
+  window.VV = { copy, swap, dismiss, keep, noZoom, reduced, themeControl, setTheme, isDark, logo: () => LOGO, mark: () => MARK, madeWith, enter, flash, pulse, pullToRefresh, hold, press, swipe, state, storage, qrSvg, qrScan };
 })();
