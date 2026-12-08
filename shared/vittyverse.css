@@ -541,7 +541,7 @@ html:where([data-app="splitter"]) { -webkit-text-size-adjust: 100%; }
 :where([data-app="splitter"]) body.home { padding-bottom: calc(env(safe-area-inset-bottom) + 14px); }
 :where([data-app="splitter"]) body.home main { display: flex; flex-direction: column; min-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 14px); }
 :where([data-app="splitter"]) body.home #home { display: flex; flex-direction: column; flex: 1; }
-:where([data-app="splitter"]) body.home main > section:not(#home), :where([data-app="splitter"]) body.home #sharedBar, :where([data-app="splitter"]) body.home #billSwitch, :where([data-app="splitter"]) body.home #shareLink, :where([data-app="splitter"]) body.home #newBill, :where([data-app="splitter"]) body.home #joinBill { display: none !important; }
+:where([data-app="splitter"]) body.home main > section:not(#home), :where([data-app="splitter"]) body.home main > [data-tab], :where([data-app="splitter"]) body.home #sharedBar, :where([data-app="splitter"]) body.home #billSwitch, :where([data-app="splitter"]) body.home #shareLink, :where([data-app="splitter"]) body.home #newBill, :where([data-app="splitter"]) body.home #joinBill { display: none !important; }
 @media (max-width: 479px) {
   :where([data-app="splitter"]) body:not(.home) .brand-name { display: none; }
 }
