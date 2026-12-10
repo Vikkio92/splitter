@@ -1747,6 +1747,7 @@ html:has(body.playing) { overflow: hidden; overscroll-behavior: none; }
 /* the blue bar at the top of every page while the phone steers a TV (and on the TV, while a phone steers it) */
 :where([data-app="watcher"]) .w-link { display: flex; align-items: center; gap: 14px; margin: 26px 0 4px; padding: 12px 14px; border-radius: var(--r-lg); background: var(--accent); color: var(--on-accent); text-decoration: none; transition: transform .2s var(--spring); }
 :where([data-app="watcher"]) .w-link[hidden] { display: none; }
+:where([data-app="watcher"]) button.w-link { width: 100%; border: 0; text-align: left; }   /* the TV's Update Watcher */
 /* the bar takes the title's place below the status bar (house rule 5), so the title under it closes up */
 :where([data-app="watcher"]) main:has(> .w-link:not([hidden], .w-link-pill)) #view .large-title { padding-top: 14px; }
 :where([data-app="watcher"]) .w-link:active { transform: scale(.98); transition-duration: .07s; }
