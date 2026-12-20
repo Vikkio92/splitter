@@ -1026,7 +1026,8 @@
     "discount: the total of any other discounts, on the whole bill, as a positive amount, 0 if none.",
     "noService: true for lines the service charge isn't applied to, such as optional donations or charity contributions.",
     "service: the service charge amount, 0 if none. servicePercent: the service percentage if printed.",
-    "total: the final amount due, including service. venue: the name of the restaurant or bar, if printed.",
+    "deposit: a deposit or prepayment already paid and taken off the amount due, as a positive amount, 0 if none. It isn't a discount.",
+    "total: the final amount due as printed, including service. venue: the name of the restaurant or bar, if printed.",
     "If the photo is not a receipt, return an empty items list.",
   ].join(" ");
   let readerP = null;
@@ -1041,24 +1042,31 @@
             responseSchema: S.object({
               properties: {
                 items: S.array({ items: S.object({ properties: { name: S.string(), qty: S.integer(), lineTotal: S.number(), discount: S.number(), noService: S.boolean() }, optionalProperties: ["discount", "noService"] }) }),
-                discount: S.number(), service: S.number(), servicePercent: S.number(), total: S.number(), venue: S.string(),
+                discount: S.number(), service: S.number(), servicePercent: S.number(), deposit: S.number(), total: S.number(), venue: S.string(),
               },
-              optionalProperties: ["servicePercent", "venue"],
+              optionalProperties: ["servicePercent", "deposit", "venue"],
             }),
           },
         };
         const models = RECEIPT_MODELS.map((m) => AI.getGenerativeModel(ai, Object.assign({ model: m }, config)));
-        return async (jpegBase64) => {
-          let lastErr;
+        return async ({ photo, lighter }) => {
+          let lastErr, send = photo, time = 30000;
           for (const model of models) {
+            // A busy model can take ages to answer, and a photo can take ages to send on a weak signal: each try gets a
+            // limited time, and is stopped (two photos going at once slow each other down) before the next one, which
+            // sends a lighter photo and has longer.
+            const stop = new AbortController();
+            let timer;
             try {
-              // A busy model can take ages to answer: give each one a limited time, then try the next.
               const res = await Promise.race([
-                model.generateContent([RECEIPT_PROMPT, { inlineData: { data: jpegBase64, mimeType: "image/jpeg" } }]),
-                new Promise((_, no) => setTimeout(() => no(new Error("it took too long")), 25000)),
+                model.generateContent([RECEIPT_PROMPT, { inlineData: send }], { signal: stop.signal }),
+                new Promise((_, no) => { timer = setTimeout(() => no(new Error(SLOW)), time); }),
               ]);
               return JSON.parse(res.response.text());
-            } catch (e) { lastErr = e; }
+            } catch (e) {
+              lastErr = e;
+              if (e.message === SLOW) { stop.abort(); send = lighter || photo; time = 45000; }
+            } finally { clearTimeout(timer); }
           }
           throw lastErr;
         };
@@ -1067,22 +1075,41 @@
     }
     return readerP;
   }
-  // Phone photos are huge; 2000px on the long side is plenty to read a receipt. Returns base64 JPEG.
+  const SLOW = "it took too long";
+  const photoError = (text) => Object.assign(new Error(text), { photo: true });   // the photo's fault, not the connection's
+  // Phone photos are huge; 2000px on the long side is plenty to read a receipt, and 1600px usually is (for a weak
+  // signal). Returns what to send: { photo, lighter }, each { data (base64), mimeType }.
   async function shrinkPhoto(file) {
-    const url = URL.createObjectURL(file);
+    let bytes;
+    try { bytes = await file.arrayBuffer(); }   // a photo that's only in the cloud, say, can fail here
+    catch (e) { throw photoError("Your phone didn't hand over that photo. Save it to the phone first, or take a screenshot of it, then scan that."); }
+    const url = URL.createObjectURL(new Blob([bytes], { type: file.type }));
     try {
-      const img = await new Promise((res, rej) => {
+      const img = await new Promise((res) => {
         const i = new Image();
         i.onload = () => res(i);
-        i.onerror = () => rej(new Error("That file isn't a photo the app can open."));
+        i.onerror = () => res(null);
         i.src = url;
       });
-      const k = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight));
-      const c = document.createElement("canvas");
-      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
-      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-      return c.toDataURL("image/jpeg", 0.85).split(",")[1];
+      if (!img) return { photo: rawPhoto(bytes) };
+      const jpeg = (side, quality) => {
+        const k = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement("canvas");
+        c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        return { data: c.toDataURL("image/jpeg", quality).split(",")[1], mimeType: "image/jpeg" };
+      };
+      return { photo: jpeg(2000, 0.75), lighter: jpeg(1600, 0.65) };
     } finally { URL.revokeObjectURL(url); }
+  }
+  // Many phones save photos as HEIC, which Chrome can't open but Gemini can: those are sent as they are.
+  function rawPhoto(bytes) {
+    const b = new Uint8Array(bytes), head = String.fromCharCode(...b.subarray(4, 12));
+    if (!/^ftyp(hei[cxms]|hev[cxms]|mif1|msf1)$/.test(head)) throw photoError("That file isn't a photo the app can open. Take a screenshot of it, then scan that.");
+    if (b.length > 12e6) throw photoError("That photo is too big to send. Take a screenshot of it, then scan that.");
+    let s = "";
+    for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768));
+    return { data: btoa(s), mimeType: "image/heic" };
   }
   const cents = (c) => (c / 100).toFixed(2);
   // Every item is one of something, on its own row: more than this many of one thing stays a single line of them.
@@ -1101,11 +1128,17 @@
       const photo = await shrinkPhoto(file);
       data = await Promise.race([   // signing in can hang too
         receiptReader().then((read) => read(photo)),
-        new Promise((_, no) => setTimeout(() => no(new Error("it took too long")), 100000)),
+        new Promise((_, no) => setTimeout(() => no(new Error(SLOW)), 130000)),
       ]);
     }
     catch (err) {
       if (cancelled) return;
+      // App Check refused this browser (a private window, a browser inside another app): trying again here won't help.
+      if (/app ?check|\[401\b/i.test(String(err && err.message || err))) {
+        return info("This browser was refused", "Google's check that it's really Splitter asking didn't accept this browser. Open Splitter in Safari or Chrome, not in a private window or inside another app, and scan again there.");
+      }
+      if (err && err.photo) return info("Couldn't open the photo", err.message);
+      if (err && err.message === SLOW) return info("It took too long", "The signal may be too weak to send the photo. Try again with a better one, or on Wi-Fi.");
       return info("Couldn't read the receipt", "Check you're online and try again. (" + String(err && err.message || err).slice(0, 160) + ")");
     }
     if (cancelled) return;
@@ -1143,7 +1176,12 @@
     const svc = Math.round((Number(data.service) || 0) * 100);
     if (!(pct > 0 && pct < 100) && svc > 0 && sub > 0) pct = Math.round((svc / sub) * 10000) / 100;
     if (!(pct > 0 && pct < 100)) pct = 0;
-    const total = Math.round((Number(data.total) || 0) * 100);
+    // A deposit comes off what's left to pay, not off the bill: the bill's total is both, and the deposit is a payment
+    // by whoever paid it. Some receipts print the total before taking it off, so whichever fits the items is used.
+    const discount = Math.round((Number(data.discount) || 0) * 100), deposit = Math.round(Math.abs(Number(data.deposit) || 0) * 100);
+    let total = Math.round((Number(data.total) || 0) * 100);
+    const printed = total, expected = found.reduce((t, x) => t + (x.qty ? x.c : Math.round(num(x.price) * 100)), 0) + (svc || Math.round(sub * pct / 100)) - discount;
+    if (total > 0 && deposit > 0 && Math.abs(total + deposit - expected) < Math.abs(total - expected)) total += deposit;
     const p = {};
     if (how === "replace") existing.forEach((id) => { p["items/" + id] = null; });
     let order = Date.now();
@@ -1160,17 +1198,29 @@
     if (!state.meta.mode) p["meta/mode"] = "scan";
     write(p);
 
-    const r = compute(), discount = Math.round((Number(data.discount) || 0) * 100);
+    const r = compute();
     let text = (how === "add" ? "Added " : "") + found.length + " items" + (pct ? ", service " + pct + "%" : ", no service charge") + ".\n\n";
-    if (r.billC !== null && r.billC === r.totalC) text += "Everything adds up to the receipt's total of " + money(r.billC) + ".";
-    else if (r.billC !== null) text += "Items + service come to " + money(r.totalC) + " but the receipt says " + money(r.billC) + ". Check the items against the receipt.";
+    const before = total > printed ? " before the deposit" : "";
+    if (r.billC !== null && r.billC === r.totalC) text += "Everything adds up to the receipt's total of " + money(r.billC) + before + ".";
+    else if (r.billC !== null) text += "Items + service come to " + money(r.totalC) + " but the receipt says " + money(r.billC) + before + ". Check the items against the receipt.";
     else text += "Couldn't find the total on the receipt: type it in under Bill so it can be checked.";
     const offItems = [...new Set(found.filter((x) => x.off > 0).map((x) => x.name))];
     if (offItems.length) text += "\n\nDiscounts were taken off " + offItems.join(", ") + ".";
     const nsItems = [...new Set(found.filter((x) => x.ns).map((x) => x.name))];
     if (nsItems.length && pct) text += "\n\nNo service charge on " + nsItems.join(", ") + ".";
     if (discount > 0) text += "\n\nThe receipt also has " + money(discount) + " off the whole bill, which isn't included. Lower some prices to match.";
-    info("Check it against the receipt", text);
+    const people = sorted(state.people);
+    const owed = deposit > 0 && deposit < 1e9 && !Object.values(state.payments).some((pm) => Math.round(num(pm.amount) * 100) === deposit);
+    if (owed && !people.length) text += "\n\nA deposit of " + money(deposit) + " was already paid. Add it under Payments, by whoever paid it.";
+    await info("Check it against the receipt", text);
+    if (!owed || !people.length) return;
+    const who = await sheet({
+      title: "Who paid the deposit?", text: money(deposit) + ", already paid.",
+      buttons: people.map((x) => ({ label: personName(x.id), value: x.id })).concat([{ label: "Not now", value: null }]),
+    });
+    if (!who || !state.people[who]) return;
+    write({ ["payments/" + uid()]: { personId: who, amount: cents(deposit), note: "Deposit", order: Date.now() } });
+    toast("Payment added: " + money(deposit) + " by " + personName(who));
   }
 
   function newBill() {
@@ -1809,9 +1859,25 @@
   }
   function itemShare(c, n) { return n ? splitPennies(Math.round(c), Array.from({ length: n }, (_, i) => i), {}) : {}; }
 
+  // The service charge as a share of the items. Restaurants round it their own way (10% of 593.30 printed as 59.30, not
+  // 59.33), so when the bill's total is within 5p of items + service, the charge is what the bill says it is.
+  function serviceRate(billC) {
+    const rate = num(state.meta.service) / 100;
+    if (billC === null || !(rate > 0)) return rate;
+    let all = 0, served = 0;
+    Object.values(state.items).forEach((it) => {
+      if (it.draft) return;
+      const c = price(it.price) * qty(it.qty) * 100;
+      all += c; if (!it.noService) served += c;
+    });
+    const d = billC - Math.round(all + served * rate);
+    return d && Math.abs(d) <= 5 && served > 0 && billC > all ? (billC - all) / served : rate;
+  }
+
   function compute() {
     const people = sorted(state.people);
-    const rate = num(state.meta.service) / 100;
+    const billC = String(state.meta.billTotal).trim() === "" ? null : Math.round(num(state.meta.billTotal) * 100);
+    const rate = serviceRate(billC);
     const base = {}, lines = {};
     people.forEach((p) => { base[p.id] = 0; lines[p.id] = []; });
     let subtotal = 0, unassigned = 0, total = 0, unassignedWithService = 0;
@@ -1925,7 +1991,6 @@
       }
     }
 
-    const billC = String(state.meta.billTotal).trim() === "" ? null : Math.round(num(state.meta.billTotal) * 100);
     // Everything assigned, the payments cover exactly what's been assigned, and the bill total (if typed) agrees.
     const balanced = totalC > 0 && unassigned === 0 && !over.length && paidTotal === assignedC && (billC === null || billC === totalC);
     return {
