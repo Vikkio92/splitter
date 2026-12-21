@@ -258,6 +258,35 @@
   }
   const pills = () => document.querySelectorAll(".tabbar").forEach(pill);
 
+  // ---------- the field you're typing in stays above the keyboard ----------
+  // iPhone scrolls a focused field into view only as far as the page can scroll, so near the foot of a short page
+  // (a name just added in Splitter) the keyboard covers it. While the keyboard is up and covering the field, the page
+  // gets that much room at its foot and the field is brought up to the top third of what's left. Sheets fit
+  // themselves to the keyboard, so fields in them are left alone.
+  (function () {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const room = document.createElement("div");
+    room.setAttribute("aria-hidden", "true");
+    room.style.cssText = "height:0;flex:none;pointer-events:none";
+    let t = 0;
+    const typing = (el) => el && el.matches && el.matches("input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), textarea") &&
+      !el.closest(".sheet, .vv-sheet, .scrim, #modal, dialog");
+    const fit = () => {
+      const el = document.activeElement, kb = innerHeight - vv.height;
+      if (!typing(el) || kb < 120) { if (room.isConnected && !typing(el)) { room.remove(); room.style.height = "0"; } return; }
+      const r = el.getBoundingClientRect(), bottom = vv.offsetTop + vv.height;
+      if (r.bottom <= bottom - 16 && r.top >= vv.offsetTop + 60) return;
+      if (!room.isConnected) document.body.appendChild(room);
+      room.style.height = kb + "px";
+      scrollBy({ top: r.top - (vv.offsetTop + vv.height * 0.3), behavior: "smooth" });
+    };
+    const later = () => { clearTimeout(t); t = setTimeout(fit, 320); };
+    vv.addEventListener("resize", later);
+    document.addEventListener("focusin", later);
+    document.addEventListener("focusout", () => { clearTimeout(t); t = setTimeout(() => { if (!typing(document.activeElement)) { room.remove(); room.style.height = "0"; } }, 400); });
+  })();
+
   // ---------- sheets swipe down to close ----------
   // Any bottom sheet (.sheet) closes with a swipe down from the top of its content, as on any phone: a flick or a long
   // drag closes it, a short drag springs back. It closes the way a tap outside does (a click on its backdrop, the .scrim
