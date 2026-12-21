@@ -1019,7 +1019,9 @@
   const RECEIPT_PROMPT = [
     "This is a photo of a restaurant, pub or bar receipt. Read it and return what was bought.",
     "items: every purchased line, in the order printed. name: as printed, tidied into normal capitalisation.",
-    "qty: the number of units on that line (1 if no quantity is shown). lineTotal: the price printed for the whole line.",
+    "qty: the number of units on that line. It's often printed at the start of the line, before the name or a product code",
+    "(in \"3 x D484 Lrg Asahi 21.00\" qty is 3), or after the name (\"Asahi x3\"). Read it for every line; 1 only if no quantity is shown.",
+    "lineTotal: the price printed for the whole line.",
     "Add-ons or extras with their own price are separate items. Leave out subtotals, VAT or tax already included in prices,",
     "service charge, tips, totals, payments, card details and change.",
     "If a discount or promotion applies to particular lines, put the amount taken off each line in that item's discount, as a positive number.",
@@ -2836,7 +2838,9 @@
                    : net < 0 ? '<span class="owed">is owed ' + money(-net) + "</span>"
                    : '<span class="settled">all square</span>';
       let bd = r.lines[id].map((l) => {
-        const label = esc(l.name) + (l.q !== 1 ? " ×" + l.q : "") + (l.n > 1 ? " · 1/" + l.n : "");
+        // a single item split by shares says how many of them: Jack's 2 of 3 is 2/3, not 1/2
+        const part = l.of && l.of !== l.n ? l.w + "/" + l.of : "1/" + l.n;
+        const label = esc(l.name) + (l.q !== 1 ? " ×" + l.q : "") + (l.n > 1 ? " · " + part : "");
         return "<span>" + label + "</span><span>" + money(Math.round(l.amt)) + "</span>";
       }).join("");
       const food = r.share[id] - r.svc[id];
