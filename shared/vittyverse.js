@@ -123,6 +123,33 @@
     return navigator.clipboard.writeText(text).then(() => true, () => false);
   }
 
+  // ---------- a haptic tick ----------
+  // A light tap felt in the hand, as when an iPhone's own tab bar changes tab. Android has navigator.vibrate; iPhone
+  // Safari has nothing for it, but since iOS 18 it ticks when a switch (a checkbox with the switch attribute) is flipped,
+  // even by a click on its label from code, so a hidden one is flipped. Nothing on a computer.
+  let tickAt = 0;
+  function tick() {
+    const now = Date.now();
+    if (now - tickAt < 40) return;
+    tickAt = now;
+    try {
+      if (navigator.vibrate) { navigator.vibrate(8); return; }
+      if (!matchMedia("(pointer: coarse)").matches) return;
+      const label = document.createElement("label"), input = document.createElement("input");
+      input.type = "checkbox";
+      input.setAttribute("switch", "");
+      label.setAttribute("aria-hidden", "true");
+      label.style.display = "none";
+      const quiet = (e) => e.stopPropagation();   // the flip is no click the app should hear
+      label.addEventListener("click", quiet);
+      input.addEventListener("click", quiet);
+      label.appendChild(input);
+      document.head.appendChild(label);
+      label.click();
+      label.remove();
+    } catch (e) {}
+  }
+
   // ---------- floating tab bar: one pill that glides between tabs ----------
   // The apps keep marking the current tab with .on; the pill follows it with a gentle spring.
   function pill(bar) {
@@ -206,7 +233,7 @@
       paint();
       if (tab !== press.over) {
         press.over = tab;
-        if (!tab.classList.contains("on")) tab.click();   // open that section now
+        if (!tab.classList.contains("on")) { tab.click(); tick(); }   // open that section now
       }
     });
     const release = (e) => {
@@ -223,6 +250,11 @@
     };
     bar.addEventListener("pointerup", release);
     bar.addEventListener("pointercancel", () => { if (press) { press.dragging = true; release(); } });
+    // a tap on another tab ticks too
+    bar.addEventListener("click", (ev) => {
+      const tab = ev.target.closest && ev.target.closest(".tabbar > a, .tabbar > button");
+      if (ev.isTrusted && tab && Date.now() - draggedAt > 400) tick();
+    });
   }
   const pills = () => document.querySelectorAll(".tabbar").forEach(pill);
 
@@ -622,5 +654,5 @@
     return ring;
   }
 
-  window.VV = { copy, swap, dismiss, keep, noZoom, reduced, themeControl, setTheme, isDark, logo: () => LOGO, mark: () => MARK, madeWith, enter, flash, pulse, pullToRefresh, hold, press, swipe, state, storage, qrSvg, qrScan };
+  window.VV = { copy, tick, swap, dismiss, keep, noZoom, reduced, themeControl, setTheme, isDark, logo: () => LOGO, mark: () => MARK, madeWith, enter, flash, pulse, pullToRefresh, hold, press, swipe, state, storage, qrSvg, qrScan };
 })();

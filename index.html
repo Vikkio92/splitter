@@ -57,6 +57,7 @@
 <main>
   <header>
     <button class="back-btn" id="homeBtn" aria-label="All bills"><svg class="i" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>Bills</button>
+    <span class="nav-title" id="navTitle" aria-hidden="true"></span>
     <div class="head-actions">
     <button class="icon-btn" id="helpBtn" aria-label="Tutorial" hidden><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1.9-1.1 1.8M12 16.5v.01"/></svg></button>
       <button class="icon-btn" id="shareLink" aria-label="Share this bill"><svg class="i" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></button>
@@ -2404,17 +2405,25 @@
     if (!loaded) { box.innerHTML = '<div class="d-top"><span class="d-label">Total</span></div><div class="d-total">…</div><div class="d-sub">Loading bill</div>'; return; }
     const r = last;
     const tag = state.meta.locked ? '<span class="d-tag">Locked</span>' : "";
-    const pct = r.totalC ? Math.min(100, Math.round((r.paidTotal / r.totalC) * 100)) : 0;
-    const total = bigMoney(r.totalC), bill = currentId();
+    const total = bigMoney(r.totalC), bill = currentId(), me = myself();
     const bump = box._bill === bill && box._total != null && box._total !== total;
     box._bill = bill; box._total = total;
+    // who the total belongs to: a slice per person (yours in lime), and what's still unclaimed as an outline
+    const parts = r.people.filter((p) => r.share[p.id] > 0).map((p) => ({ cls: p.id === me ? "me" : "", name: p.id === me ? "You" : personName(p.id), c: r.share[p.id] }));
+    if (r.unassignedC > 0) parts.push({ cls: "left", name: "Unclaimed", c: r.unassignedC });
+    const whole = parts.reduce((t, p) => t + p.c, 0);
+    const w = (c) => "flex:" + c + " 1 0";
+    let split = "";
+    if (whole > 0) {
+      split = '<div class="d-split">' + parts.map((p) => '<i class="' + p.cls + '" style="' + w(p.c) + '"></i>').join("") + "</div>" +
+        '<div class="d-names">' + parts.map((p) => '<span class="' + p.cls + (p.c / whole < 0.13 ? " tight" : "") + '" style="' + w(p.c) + '">' + (p.c / whole >= 0.13 ? esc(p.name) + "<b>" + money(p.c) + "</b>" : p.c / whole >= 0.07 ? (p.cls === "left" ? "<b>" + money(p.c) + "</b>" : esc(p.name)) : "") + "</span>").join("") + "</div>";
+    }
+    // what the total is made of, to check against the receipt: the items, and the service on top (only when there is some)
+    const subs = r.serviceC > 0 ? '<div class="d-subs"><span>Food &amp; drinks<b>' + money(r.subtotalC) + "</b></span><span>Service" +
+      (num(state.meta.service) > 0 ? " " + num(state.meta.service) + "%" : "") + "<b>" + money(r.serviceC) + "</b></span></div>" : "";
     setHTML(box,
       '<div class="d-top"><span class="d-label">Total</span>' + tag + "</div>" +
-      '<div class="d-total">' + bigMoney(r.totalC) + "</div>" +
-      '<div class="d-sub">Food ' + money(r.subtotalC) + " · Service " + esc(String(num(state.meta.service))) + "% " + money(r.serviceC) + "</div>" +
-      '<div class="d-bar"><i style="width:' + pct + '%"></i></div>' +
-      '<div class="d-paid"><span>Paid ' + money(r.paidTotal) + "</span><span>" +
-      (r.totalC > r.paidTotal ? money(r.totalC - r.paidTotal) + " to go" : r.totalC ? "Fully paid" : "") + "</span></div>");
+      '<div class="d-row' + (r.totalC >= 1000000 ? " huge" : r.totalC >= 100000 ? " long" : "") + '"><div class="d-total">' + bigMoney(r.totalC) + "</div>" + subs + "</div>" + split);
     if (bump) VV.pulse(box.querySelector(".d-total"));
   }
 
@@ -2787,12 +2796,14 @@
     box.hidden = !loaded || !!state.meta.locked || (!!billId && !isAdmin);
     if (box.hidden) return;
     const list = checks(last), toFix = list.filter((c) => c.ok === false).length;
-    setHTML(box, '<div class="card-head"><h2>Checklist</h2><span class="count">' + (toFix ? toFix + " to fix" : "All good") + "</span></div>" + list.map((c) =>
-      '<div class="check ' + (c.ok === true ? "ok" : c.ok === null ? "na" : "bad") + (c.action ? "" : " noact") + '" data-go="' + c.key + '" role="button" tabindex="0">' +
-      '<span class="cl">' + esc(c.label) + "</span>" +
-      '<span class="cv">' + esc(c.value) + (c.note ? "<small>" + esc(c.note) + "</small>" : "") + "</span>" +
-      (c.action ? '<span class="cact"><button class="btn small dark" data-act="' + c.action.act + '">' + esc(c.action.label) + "</button></span>" : "") +
-      "</div>").join("") + idleNote());
+    const short = { "Bill total": "Total", "Items total": "Items", "Claimed": "Claimed", "Payments total": "Paid", "Done": "Done" };
+    const mark = (c) => c.ok === true ? ICON.check : c.ok === false ? "!" : "";
+    const fixes = list.filter((c) => c.ok === false || c.action);
+    setHTML(box, '<div class="card-head"><h2>Checklist</h2><span class="count">' + (toFix ? toFix + " to fix" : "All good") + "</span></div>" +
+      '<div class="ticks">' + list.map((c) => '<div class="tick ' + (c.ok === true ? "ok" : c.ok === null ? "na" : "bad") + '" data-go="' + c.key + '" role="button" tabindex="0"><span class="tk">' + mark(c) + "</span><small>" + esc(short[c.label] || c.label) + "</small></div>").join("") + "</div>" +
+      fixes.map((c) => '<div class="check bad' + (c.action ? "" : " noact") + '" data-go="' + c.key + '" role="button" tabindex="0">' +
+        '<span class="cl">' + esc(c.label) + "</span>" + '<span class="cv">' + esc(c.value) + (c.note ? "<small>" + esc(c.note) + "</small>" : "") + "</span>" +
+        (c.action ? '<span class="cact"><button class="btn small dark" data-act="' + c.action.act + '">' + esc(c.action.label) + "</button></span>" : "") + "</div>").join("") + idleNote());
   }
 
   // Who to chase before locking: the people with nothing claimed yet.
@@ -2830,13 +2841,8 @@
     const open = new Set(Array.from(box.querySelectorAll("details[open]"), (d) => d.dataset.p));
     let h = '<div class="card-head"><h2>' + (state.meta.locked ? "Everyone" : "Split") + "</h2></div>";
 
-    if (!r.balanced && r.totalC > 0 && !state.meta.locked) h += '<p class="split-note">Who owes whom shows once the checklist has nothing left to fix.</p>';
     r.people.forEach((p) => {
       const id = p.id, net = r.net[id];
-      const status = !r.balanced ? '<span class="settled">' + (r.paid[id] ? "paid " + money(r.paid[id]) : "nothing paid yet") + "</span>"
-                   : net > 0 ? '<span class="owe">owes ' + money(net) + "</span>"
-                   : net < 0 ? '<span class="owed">is owed ' + money(-net) + "</span>"
-                   : '<span class="settled">all square</span>';
       let bd = r.lines[id].map((l) => {
         // a single item split by shares says how many of them: Jack's 2 of 3 is 2/3, not 1/2
         const part = l.of && l.of !== l.n ? l.w + "/" + l.of : "1/" + l.n;
@@ -2848,16 +2854,34 @@
         "<span>Food &amp; drinks</span><span>" + money(food) + "</span>" +
         "<span>+ service</span><span>" + money(r.svc[id]) + "</span>" +
         "<span>− already paid</span><span>" + money(r.paid[id]) + "</span>";
-      h += '<details class="person" data-p="' + id + '"' + (open.has(id) ? " open" : "") + "><summary>" + avatar(id) +
-        '<div class="pinfo"><div class="pname">' + esc(personName(id)) + '</div><div class="pnet">' + status + "</div></div>" +
-        '<div class="pshare">' + money(r.share[id]) + "</div>" + ICON.chev + "</summary>" +
+      const meRow = id === myself();
+      const bal = !r.balanced || !net ? "" : '<span class="' + (net > 0 ? "owe" : "owed") + '">' + (net > 0 ? "−" : "+") + money(Math.abs(net)) + "</span>";
+      h += '<details class="person' + (meRow ? " me" : "") + '" data-p="' + id + '"' + (open.has(id) ? " open" : "") + "><summary>" + avatar(id) +
+        '<div class="pinfo"><div class="pname">' + (meRow ? "You" : esc(personName(id))) + '</div></div>' +
+        '<div class="pamt"><div class="pshare">' + money(r.share[id]) + '</div><div class="pbal">' + bal + "</div></div>" + ICON.chev + "</summary>" +
         '<div class="lines">' + bd + "</div></details>";
     });
 
     if (r.transfers.length) {
-      h += '<div class="subhead">Who pays whom</div>' + r.transfers.map((t) =>
-        '<div class="transfer">' + avatar(t.from, true) + "<span>" + esc(personName(t.from)) + "</span>" + ICON.arrow + avatar(t.to, true) + esc(personName(t.to)) +
-        "<b>" + money(t.amt) + "</b>" + forWho(t.from) + "</div>").join("");   // "(for Mathilde and Michael)": a line of its own, under
+      // one group per person being paid, biggest first, the people paying them underneath; yours in lime
+      const me = myself(), groups = [];
+      // what you pay comes first, in one place, however many people it goes to
+      const mine = r.transfers.filter((t) => me && t.from === me);
+      const names = (ids) => ids.length > 1 ? ids.slice(0, -1).join(", ") + " and " + ids[ids.length - 1] : ids[0];
+      const payGroup = mine.length ? '<div class="xg me"><div class="xg-head">' + avatar(me) +
+        '<div class="who">You pay<small>to ' + esc(names(mine.map((t) => personName(t.to)))) + "</small></div><b>" + money(mine.reduce((s, t) => s + t.amt, 0)) + "</b></div></div>" : "";
+      r.transfers.forEach((t) => {
+        let g = groups.find((x) => x.to === t.to);
+        if (!g) groups.push(g = { to: t.to, amt: 0, from: [] });
+        g.amt += t.amt; g.from.push(t);
+      });
+      groups.sort((a, b) => (b.to === me) - (a.to === me) || b.amt - a.amt);
+      h += '<div class="subhead">Who pays whom</div>' + payGroup + groups.map((g) =>
+        '<div class="xg' + (g.to === me ? " me" : "") + '"><div class="xg-head">' + avatar(g.to) +
+        '<div class="who">' + (g.to === me ? "You get" : esc(personName(g.to)) + " gets") + "<small>from " + g.from.length + (g.from.length > 1 ? " people" : " person") + "</small></div>" +
+        "<b>" + money(g.amt) + "</b></div>" +
+        g.from.map((t) => '<div class="xg-from' + (t.from === me ? " me" : "") + '">' + avatar(t.from, true) + "<span>" + (t.from === me ? "You" : esc(personName(t.from))) + "</span><b>" + money(t.amt) + "</b>" + forWho(t.from) + "</div>").join("") +
+        "</div>").join("");   // forWho: "(for Mathilde and Michael)", a line of its own, under
     }
     const canLock = canAdmin() && !state.meta.locked, toFix = checks(r).filter((c) => c.ok === false).length;
     h += '<div class="actions"><button class="btn dark" data-act="share">' + ICON.share + "Summary</button>" +
@@ -3529,6 +3553,17 @@
   }
   // pull down: the newest Splitter (a shared bill is already live); never over a payment still being typed
   VV.pullToRefresh(document.querySelector("main"), null, { say: toast, ready: () => !payDraftOpen() });
+
+  // the header stays at the top; once the bill's big name has scrolled under it, the name shows small in it
+  const head = document.querySelector("main > header"), titleRow = document.querySelector(".title-row"), navTitle = $("#navTitle"), billTitle = $("#billTitle");
+  const navSmall = () => {
+    navTitle.textContent = billTitle.textContent;
+    document.body.classList.toggle("navsmall", !document.body.classList.contains("home") && titleRow.getBoundingClientRect().bottom < head.getBoundingClientRect().bottom + 4);
+  };
+  addEventListener("scroll", navSmall, { passive: true });
+  addEventListener("hashchange", navSmall);
+  new MutationObserver(navSmall).observe(billTitle, { childList: true, characterData: true, subtree: true });
+  navSmall();
 })();
 </script>
 </body>
