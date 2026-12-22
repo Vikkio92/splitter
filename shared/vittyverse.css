@@ -555,6 +555,12 @@ main .checkrow { background: none; border-radius: 0; padding: 12px 0; border-bot
 /* No zooming anywhere in the suite (house rule): no pinch, no double-tap. vittyverse.js stops iPhone Safari's pinch. */
 html { touch-action: manipulation; }   /* no double-tap zoom; pinching stays Safari's (vittyverse.js stops zooming in) */
 
+/* Nothing selects on a long press (house rule), as in a native app: no words or whole page highlighted, no copy menu.
+   What you type into still selects, and anything there to copy (a link, a code) says so with user-select: all.
+   Shior.ino's book pages are their own documents, so reading keeps its selection. */
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+:where(input, textarea, [contenteditable]:not([contenteditable="false"])) { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+
 /* A tap on a button's icon is a tap on the button. An icon redrawn while a finger is on it (play turning to pause)
    would otherwise take the tap with it, and on iPhone and iPad the button never hears of it. */
 button svg, a svg, [role="button"] svg { pointer-events: none; }
