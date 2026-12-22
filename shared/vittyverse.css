@@ -199,9 +199,9 @@ p.hint { color: var(--muted); font-size: 14px; margin: 10px 4px 0; }
 /* pages with a header row (the root page, Splitter's bill) get the same air above it as the large titles */
 header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 28px 0 14px; }
 /* a screen's title: large and bold, as in Apple's own apps, with its actions to the right */
-/* Every screen's title, in every app: one style. It sits 26px below the status bar, so it doesn't crowd the top edge.
+/* Every screen's title, in every app: one style. It sits 40px below the status bar, so it doesn't crowd the top edge.
    Use .large-title on the title element (a .page-head row's h2 is one too, beside its actions). */
-.large-title, .page-head h2 { font: 700 34px/1.15 var(--display-font); letter-spacing: -0.01em; margin: 0; padding: 26px 0 14px; }
+.large-title, .page-head h2 { font: 700 34px/1.15 var(--display-font); letter-spacing: -0.01em; margin: 0; padding: 40px 0 14px; }   /* about where an iPhone app's large title sits under the status bar */
 .page-head { align-items: center; }
 .page-head .actions { display: flex; gap: 4px; padding-top: 4px; }
 /* back to a list (Splitter's bill to its bills): a plain chevron and the list's name, as on iOS */
@@ -601,8 +601,8 @@ html:where([data-app="splitter"]) { -webkit-text-size-adjust: 100%; }
 :where([data-app="splitter"]) .title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 :where([data-app="splitter"]) #home { display: none; }
 :where([data-app="splitter"]) body.home main > header { display: none; }   /* the Bills screen has nothing to go back to */
-:where([data-app="splitter"]) body.home { padding-bottom: calc(env(safe-area-inset-bottom) + 14px); }
-:where([data-app="splitter"]) body.home main { display: flex; flex-direction: column; min-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 14px); }
+:where([data-app="splitter"]) body.home { padding-bottom: calc(env(safe-area-inset-bottom) + 4px); }   /* the foot sits just above the home bar */
+:where([data-app="splitter"]) body.home main { display: flex; flex-direction: column; min-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 4px); }
 :where([data-app="splitter"]) body.home #home { display: flex; flex-direction: column; flex: 1; }
 :where([data-app="splitter"]) body.home main > section:not(#home), :where([data-app="splitter"]) body.home main > [data-tab], :where([data-app="splitter"]) body.home #sharedBar, :where([data-app="splitter"]) body.home #billSwitch, :where([data-app="splitter"]) body.home #shareLink, :where([data-app="splitter"]) body.home #newBill, :where([data-app="splitter"]) body.home #joinBill { display: none !important; }
 @media (max-width: 479px) {
@@ -1969,7 +1969,7 @@ html:has(body.playing) { overflow: hidden; overscroll-behavior: none; }
 :where([data-app="watcher"]) .w-remote .list { margin-top: 18px; }
 :where([data-app="watcher"]) .w-remote-intro { width: 100%; margin-top: 16px; }
 /* the blue bar at the top of every page while the phone steers a TV (and on the TV, while a phone steers it) */
-:where([data-app="watcher"]) .w-link { display: flex; align-items: center; gap: 14px; margin: 26px 0 4px; padding: 12px 14px; border-radius: var(--r-lg); background: var(--accent); color: var(--on-accent); text-decoration: none; transition: transform .2s var(--spring); }
+:where([data-app="watcher"]) .w-link { display: flex; align-items: center; gap: 14px; margin: 40px 0 4px; padding: 12px 14px; border-radius: var(--r-lg); background: var(--accent); color: var(--on-accent); text-decoration: none; transition: transform .2s var(--spring); }
 :where([data-app="watcher"]) .w-link[hidden] { display: none; }
 :where([data-app="watcher"]) button.w-link { width: 100%; border: 0; text-align: left; }   /* the TV's Update Watcher */
 /* the bar takes the title's place below the status bar (house rule 5), so the title under it closes up */
