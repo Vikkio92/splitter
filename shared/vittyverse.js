@@ -509,15 +509,25 @@
   // ---------- feedback: changes you can see ----------
   // When something changes, the thing that changed says so, briefly: VV.enter(el) for a new row (it rises in),
   // VV.flash(el) for a row whose contents changed (a short glow in the app's accent), VV.pulse(el) for a number that
-  // changed (a small bump). Calling one again restarts it; with "Reduce motion" nothing moves.
+  // changed (a small bump). VV.warn(el) points at something to finish first (an amber ring, twice). Calling one again
+  // restarts it; with "Reduce motion" nothing moves. Each plays once, when it happens: never on something out of sight,
+  // and its class always goes, or the animation would run again every time the tab it's on is opened.
+  const seen = (el) => el.getClientRects().length > 0;
   function play(el, cls) {
-    if (!el || reduced()) return;
+    if (!el || reduced() || !seen(el)) return;
     el.classList.remove(cls);
     void el.offsetWidth;   // restart the animation if it's already running
     el.classList.add(cls);
-    el.addEventListener("animationend", () => el.classList.remove(cls), { once: true });
+    const done = (e) => {
+      if (e.target !== el || (e.type === "animationcancel" && seen(el))) return;   // cancelled and still in sight: it was restarted
+      el.classList.remove(cls);
+      el.removeEventListener("animationend", done);
+      el.removeEventListener("animationcancel", done);
+    };
+    el.addEventListener("animationend", done);
+    el.addEventListener("animationcancel", done);   // its tab was left halfway
   }
-  const enter = (el) => play(el, "vv-enter"), flash = (el) => play(el, "vv-flash"), pulse = (el) => play(el, "vv-pulse");
+  const enter = (el) => play(el, "vv-enter"), flash = (el) => play(el, "vv-flash"), pulse = (el) => play(el, "vv-pulse"), warn = (el) => play(el, "flash");
 
   // ---------- where something stands ----------
   // Every status in every app's Settings reads the same way: a small coloured pill saying where it stands, then the
@@ -741,5 +751,5 @@
     return ring;
   }
 
-  window.VV = { copy, tick, swap, dismiss, keep, noZoom, reduced, themeControl, setTheme, isDark, logo: () => LOGO, mark: () => MARK, madeWith, enter, flash, pulse, pullToRefresh, hold, press, swipe, state, storage, qrSvg, qrScan };
+  window.VV = { copy, tick, swap, dismiss, keep, noZoom, reduced, themeControl, setTheme, isDark, logo: () => LOGO, mark: () => MARK, madeWith, enter, flash, pulse, warn, pullToRefresh, hold, press, swipe, state, storage, qrSvg, qrScan };
 })();

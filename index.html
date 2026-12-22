@@ -2537,8 +2537,10 @@
             const data = '" data-from="' + esc(t.from) + '" data-to="' + esc(t.to) + '" data-amt="' + t.amt + '">';
             const acts = isPaid(t) ? "" : (payKinds(t.to, t.amt).length ? '<button class="btn small pay" data-act="pay' + data + "Pay</button>" : "") +
               (canTick(t) ? '<button class="btn small dark paid-btn" data-act="markPaid' + data + (you ? "I've paid" : "Mark paid") + "</button>" : "");
-            return '<div class="to' + (isPaid(t) ? " paid" : "") + '">' + avatar(t.to, true) + "<span>to " + esc(personName(t.to)) +
-              (isPaid(t) ? paidPill(t) : "") + "</span><b>" + money(t.amt) + "</b>" + (acts ? '<span class="to-acts">' + acts + "</span>" : "") + "</div>";
+            const solo = !!acts && outs.length === 1 && t.amt === pay;   // one person to pay: the big number already says how much, so the row is the name and its buttons
+            return '<div class="to' + (isPaid(t) ? " paid" : "") + (solo ? " solo" : "") + '">' + avatar(t.to, true) + '<span class="to-name">to ' + esc(personName(t.to)) +
+              (isPaid(t) ? paidPill(t) : "") + "</span>" + (solo ? "" : "<b>" + money(t.amt) + "</b>") +
+              (acts ? '<span class="to-acts">' + acts + "</span>" : "") + "</div>";
           }).join("") +
           (pending ? '<div class="pf-wait">' + avatar(q.by, true) + "Waiting for " + esc(personName(q.by)) + " to say yes to paying for " + (you ? "you" : name) + "</div>" +
             ((you || admin) ? '<div class="actions"><button class="btn dark" data-act="cancelPayFor">Cancel request</button></div>' : "") : "") +
@@ -3272,7 +3274,7 @@
           goTab("split");
           const box = $("#checks");
           box.scrollIntoView({ behavior: "smooth", block: "center" });
-          box.classList.remove("flash"); void box.offsetWidth; box.classList.add("flash");
+          VV.warn(box);
           return toast(bad.length + (bad.length === 1 ? " thing" : " things") + " to fix first");
         }
         if (!r.totalC) return info("Nothing to lock yet", "Add some items first.");
@@ -3344,7 +3346,7 @@
     const row = $('#items [data-id="' + id + '"]');
     if (row) {
       row.scrollIntoView({ behavior: "smooth", block: "center" });
-      row.classList.remove("flash"); void row.offsetWidth; row.classList.add("flash");
+      VV.warn(row);
     }
     toast(msg);
   }
@@ -3536,7 +3538,7 @@
     const row = $("#payments").querySelector('[data-id="' + id + '"]');
     if (row) {
       row.scrollIntoView({ behavior: "smooth", block: "center" });
-      row.classList.remove("flash"); void row.offsetWidth; row.classList.add("flash");
+      VV.warn(row);
     }
     toast(msg);
   }
