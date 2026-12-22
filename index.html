@@ -95,9 +95,9 @@
     <p class="legal">Protected by reCAPTCHA. Google's <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Privacy Policy</a> and <a href="https://policies.google.com/terms" target="_blank" rel="noopener">Terms of Service</a> apply.</p>
   </section>
 
-  <section class="display" id="display" data-tab="setup"></section>
+  <section class="display" id="display" data-tab="setup" data-ltab="receipt"></section>
 
-  <section class="card" id="receipt" data-tab="split" data-gtab="receipt" hidden></section>
+  <section class="card" id="receipt" data-tab="split" data-gtab="receipt" data-ltab="receipt" hidden></section>
 
   <section class="card edit admin-card" data-sec="meta" id="billCard" data-tab="setup">
     <div class="card-head"><h2>Bill</h2><select class="cur-pick" id="billCur" aria-label="This bill's currency"></select></div>
@@ -130,7 +130,7 @@
   </section>
   <button class="btn add primary" id="doneBtn" data-tab="food" hidden>I'm done</button>
 
-  <section class="card edit admin-card" id="paymentsCard" data-tab="payments">
+  <section class="card edit admin-card" id="paymentsCard" data-tab="payments" data-ltab="payments">
     <div class="card-head"><h2>Payments</h2></div>
     <div id="paySum"></div>
     <p class="empty" id="paymentsEmpty">No payments yet.</p>
@@ -143,15 +143,17 @@
 
   <section class="card" id="checks" data-tab="split" data-gtab="food" hidden></section>
 
-  <section class="card" id="results" data-tab="split"></section>
+  <section class="card" id="results" data-tab="split" data-ltab="everyone"></section>
+  <section class="card" id="settle" data-tab="split" data-ltab="payments" hidden></section>
 </main>
 
 <nav class="tabbar" id="tabs" aria-label="Sections" hidden>
   <button data-tab="setup"><svg class="i" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/></svg><span>Setup</span></button>
   <button data-tab="food"><svg class="i" viewBox="0 0 24 24"><path d="M7 3v7a2 2 0 0 0 4 0V3M9 12v9M17 3c-1.7 1.2-2.5 3.2-2.5 6v4H17m0-10v18"/></svg><b class="tab-badge" hidden></b><span>Items</span></button>
-  <button data-tab="payments"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 14.5h3"/></svg><span>Payments</span></button>
+  <button data-tab="payments"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 14.5h3"/></svg><b class="tab-badge" hidden></b><span>Payments</span></button>
   <button data-tab="split"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6.4 6.4"/></svg><b class="tab-badge" hidden></b><span>Split</span></button>
   <button data-tab="receipt"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/></svg><span>Receipt</span></button>
+  <button data-tab="everyone"><svg class="i" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/></svg><span>Everyone</span></button>
 </nav>
 
 <div class="modal" id="modal" hidden>
@@ -550,12 +552,13 @@
   // A bill is in tabs (the suite's tab bar). The admin's: Setup (the total, the bill, the people), Items, Payments, and
   // Split (the checklist, who pays what, who pays whom); it opens on Setup until the people are confirmed, then on
   // Items. A guest's, once they've said who they are: Items and Receipt (theirs so far). `tab` is the one you picked
-  // since the bill opened. A locked bill is one page.
+  // since the bill opened. A locked bill has Receipt, Everyone and Payments for the admin; for a guest it is one page.
   let tab = null;
   const guestTabs = () => !!billId && !isAdmin;
-  const tabbed = () => !home && loaded && !state.meta.locked && (isAdmin || !!meId());
-  const tabsFor = () => (guestTabs() ? ["food", "receipt"] : ["setup", "food", "payments", "split"]);
-  const tabNow = () => (tab && tabsFor().includes(tab) ? tab : guestTabs() || state.meta.peopleLocked ? "food" : "setup");
+  const lockedTabs = () => !!state.meta.locked && !guestTabs();   // a locked bill, the admin's: Receipt, Everyone, Payments
+  const tabbed = () => !home && loaded && (!state.meta.locked || lockedTabs()) && (isAdmin || !!meId());
+  const tabsFor = () => (lockedTabs() ? ["receipt", "everyone", "payments"] : guestTabs() ? ["food", "receipt"] : ["setup", "food", "payments", "split"]);
+  const tabNow = () => (tab && tabsFor().includes(tab) ? tab : lockedTabs() ? "receipt" : guestTabs() || state.meta.peopleLocked ? "food" : "setup");
   // Something on another tab needs looking at (an item still being edited, the bill total): go there first.
   function goTab(t) { if (tabbed() && tabNow() !== t) { tab = t; render(); } }
   function goHome() {
@@ -2252,8 +2255,12 @@
     document.body.classList.toggle("tabbed", tabs);
     $("#tabs").hidden = !tabs;
     const mine = tabsFor(), gt = guestTabs();
+    // a locked bill's Payments tab comes last, after Receipt and Everyone; otherwise it sits before Split
+    { const pb = $('#tabs [data-tab="payments"]'), after = lockedTabs() ? null : $('#tabs [data-tab="split"]');
+      if (pb.nextElementSibling !== after) $("#tabs").insertBefore(pb, after); }
     document.querySelectorAll("#tabs [data-tab]").forEach((b) => { b.hidden = !mine.includes(b.dataset.tab); b.classList.toggle("on", b.dataset.tab === on); });
-    document.querySelectorAll("main > [data-tab]").forEach((el) => el.classList.toggle("off-tab", tabs && ((gt && el.dataset.gtab) || el.dataset.tab) !== on));
+    const lt = lockedTabs();
+    document.querySelectorAll("main > [data-tab]").forEach((el) => el.classList.toggle("off-tab", tabs && ((gt && el.dataset.gtab) || (lt ? el.dataset.ltab : el.dataset.tab)) !== on));
     if (home) return renderHome();
     fillPay();   // your saved Monzo / Revolut, once per bill
     const people = sorted(state.people);
@@ -3007,6 +3014,7 @@
     const badge = (t, n) => { const b = $('#tabs [data-tab="' + t + '"] .tab-badge'); b.hidden = !tabs || gt || !n; b.textContent = n || ""; };
     badge("food", scanMode() ? last.unclaimed.length : 0);
     badge("split", checks(last).filter((c) => c.ok === false && !c.later).length);
+    badge("payments", lockedTabs() ? last.transfers.filter((t) => !isPaid(t)).length : 0);   // locked: still to be paid back
     if (gt && me) {
       const count = $("#itemsCount"), text = "Your share so far " + money(last.share[me] || 0);
       if (count.textContent.startsWith("Your share") && count.textContent !== text) VV.pulse(count);
@@ -3047,6 +3055,10 @@
         '<div class="lines">' + bd + "</div></details>";
     });
 
+    // on a locked bill (the admin's), who pays whom goes on the Payments tab, under the payments
+    const apart = lockedTabs() && tabbed();
+    let people = "";
+    if (apart) { people = h; h = '<div class="card-head"><h2>Who pays whom</h2></div>'; }
     if (r.transfers.length) {
       // one group per person being paid, biggest first, the people paying them underneath; yours in lime
       const me = myself(), groups = [];
@@ -3073,7 +3085,10 @@
     const canLock = canAdmin() && !state.meta.locked, toFix = checks(r).filter((c) => c.ok === false && !c.later).length;
     h += '<div class="actions"><button class="btn dark" data-act="share">' + ICON.share + "Summary</button>" +
       (canLock ? '<button class="btn dark" data-act="lock">' + ICON.lock + "Lock bill" + (toFix ? " (" + toFix + " to fix)" : "") + "</button>" : "") + "</div>";
-    box.innerHTML = h;
+    if (apart) h = h.replace('<div class="subhead">Who pays whom</div>', "");
+    box.innerHTML = apart ? people : h;
+    $("#settle").hidden = !apart;
+    if (apart) $("#settle").innerHTML = h; else if ($("#settle").innerHTML) $("#settle").innerHTML = "";
   }
 
   function summaryText() {
