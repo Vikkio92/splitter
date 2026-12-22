@@ -825,7 +825,16 @@ html:where([data-app="splitter"]) { -webkit-text-size-adjust: 100%; }
 /* what holding the box brings up: the shares sheet in small, the number typed in beside the bar it comes to */
 :where([data-app="splitter"]) .how-sheet { display: flex; gap: 12px; align-items: flex-start; margin: 12px 2px 0; }
 :where([data-app="splitter"]) .how-field { flex: none; width: 40px; height: 40px; border-radius: var(--r); background: var(--surface-2); display: grid; place-items: center; font: 700 18px var(--display-font); }
-:where([data-app="splitter"]) .how-sbar { flex: 1; min-width: 0; }
+:where([data-app="splitter"]) .how-sbar { flex: 1; min-width: 0; display: grid; }
+:where([data-app="splitter"]) .how-field { position: relative; }
+:where([data-app="splitter"]) .how-field b { grid-area: 1 / 1; }
+:where([data-app="splitter"]) .how-sbar > div { grid-area: 1 / 1; min-width: 0; }
+/* the hold step runs longer (6s): the press is held, then 2 is typed (2/3), then 3 (3/4) */
+:where([data-app="splitter"]) .how-hold .how-tap, :where([data-app="splitter"]) .how-hold .how-b, :where([data-app="splitter"]) .how-hold .how-a { animation-duration: 6s; }
+:where([data-app="splitter"]) .how-hold .how-s1 { animation: how-s1 6s infinite; }
+:where([data-app="splitter"]) .how-hold .how-s2 { animation: how-s2 6s infinite; }
+@keyframes how-s1 { 0%, 38% { opacity: 0; } 42%, 64% { opacity: 1; } 68%, 100% { opacity: 0; } }
+@keyframes how-s2 { 0%, 64% { opacity: 0; } 68%, 92% { opacity: 1; } 97%, 100% { opacity: 0; } }
 :where([data-app="splitter"]) .how-tap { position: absolute; left: 30px; top: 28px; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in srgb, var(--text) 35%, transparent); border: 2px solid var(--text); box-shadow: 0 2px 10px rgba(0, 0, 0, .45); pointer-events: none; animation: how-finger 4s infinite; }
 :where([data-app="splitter"]) .how-step p { margin: 0 0 14px; color: var(--text); min-height: 3.2em; }
 /* the steps sit one on another, so the sheet is as tall as the tallest step and doesn't jump between them */
