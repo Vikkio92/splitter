@@ -3413,14 +3413,19 @@
       '<span class="how-name">Burrata</span><span class="who"><span class="stack">' + (kind === "claim" ? "" : av(other)) + av(me, "how-me") + "</span>" +
       (kind === "who" ? '<i class="how-tap"></i>' : "") + "</span>" +
       '<span class="how-price">' + esc(state.meta.currency) + ' 9.50</span></div>' + (kind === "who" ? "" : '<i class="how-tap"></i>') + under + "</div>";
-    // what a tap on the avatars shows: the item's bar, half each (as allocBar draws it)
-    const half = esc(state.meta.currency) + "4.75", slice = (cls, name) => '<span class="' + cls + '" style="flex:1 1 0">' + name + " 1/2<b>" + half + "</b></span>";
-    const split = '<div class="how-split how-b"><div class="d-split"><i class="me" style="flex:1 1 0"></i><i style="flex:1 1 0"></i></div>' +
-      '<div class="d-names">' + slice("me", "You") + slice("", other ? esc(personName(other)) : "Them") + "</div></div>";
+    // the item's bar (as allocBar draws it): your part and theirs, with what each costs
+    const cur = esc(state.meta.currency), them = other ? esc(personName(other)) : "Them";
+    const bar = (mine, theirs, of, a, b) => '<div class="d-split"><i class="me" style="flex:' + mine + ' 1 0"></i><i style="flex:' + theirs + ' 1 0"></i></div>' +
+      '<div class="d-names"><span class="me" style="flex:' + mine + ' 1 0">You ' + mine + "/" + of + "<b>" + cur + a + "</b></span>" +
+      '<span style="flex:' + theirs + ' 1 0">' + them + " " + theirs + "/" + of + "<b>" + cur + b + "</b></span></div>";
+    // what a tap on the avatars shows: half each
+    const split = '<div class="how-split how-b">' + bar(1, 1, 2, "4.75", "4.75") + "</div>";
+    // what holding the box brings up: the shares sheet, 2 typed in, and what that comes to
+    const shares = '<div class="how-sheet how-b"><span class="how-field">2</span><div class="how-sbar">' + bar(2, 1, 3, "6.33", "3.17") + "</div></div>";
     tutorial([
       [demo("claim", "", "1"), "Tap the box next to an item to claim it."],
       [demo("share", "", "1/2"), "If someone already claimed it, tapping the box means you shared it, and you can claim your portion."],
-      [demo("hold", "1/2", "2/3"), "Paying for more than one person? Press and hold the box to select more than one share."],
+      [demo("hold", "1/2", "2/3", shares), "Paying for more than one person? Press and hold the box to select more than one share."],
       [demo("leave", "1/2", ""), "Tap the box again to remove yourself from that item."],
       [demo("who", "1/2", "1/2", split), "Tap the avatars next to an item to see how it's split so far."],
     ]);
