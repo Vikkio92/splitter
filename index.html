@@ -100,7 +100,7 @@
   <section class="card" id="receipt" data-tab="split" data-gtab="receipt" hidden></section>
 
   <section class="card edit admin-card" data-sec="meta" id="billCard" data-tab="setup">
-    <div class="card-head"><h2>Bill</h2></div>
+    <div class="card-head"><h2>Bill</h2><select class="cur-pick" id="billCur" aria-label="This bill's currency"></select></div>
     <div class="tiles">
       <label class="tile wide"><span>Bill name</span><input data-f="name" placeholder="e.g. Friday at Dishoom" autocomplete="off" maxlength="60"></label>
       <label class="tile"><span>Service %</span><input data-f="service" inputmode="decimal" placeholder="0" maxlength="8"></label>
@@ -173,6 +173,9 @@
   const BILLS = "splitter-bills";          // every bill this phone has made or opened (see bills())
   const CURRENT = "splitter-current";      // id of the bill that's open
   const LOCAL_PREFIX = "splitter-local:";  // + id -> a bill that lives only on this phone
+  const HOME_CUR = "splitter-currency";     // the currency new bills start in (the Bills screen sets it)
+  // The currencies a bill can be in: its symbol, and the code a payment app wants.
+  const CURRENCIES = { "£": "GBP", "$": "USD", "€": "EUR", "¥": "JPY" };
   const KEYS = "bill-splitter-key:";       // + bill id -> admin key, if this device is an admin
   const SDK = window.FIREBASE_SDK || "https://www.gstatic.com/firebasejs/12.19.0/";   // and the modulepreload links in <head>
   // Models that read receipt photos (Firebase AI Logic, Gemini Developer API), tried in order if one is busy.
@@ -255,12 +258,13 @@
   // revolut.me/<user>?amount=<pence> opens Revolut's payment page with the amount filled in.
   function revolutLink(pid, cents) {
     const user = (state.people[pid] || {}).revolut;
-    return user ? "https://revolut.me/" + encodeURIComponent(user) + "?amount=" + Math.round(cents) : null;
+    const code = CURRENCIES[state.meta.currency];
+    return user ? "https://revolut.me/" + encodeURIComponent(user) + "?amount=" + Math.round(cents) + (code ? "&currency=" + code : "") : null;
   }
   // monzo.me/<user>/<amount>?d=<description> opens Monzo's payment page with everything filled in.
   function monzoLink(pid, cents) {
     const user = (state.people[pid] || {}).monzo;
-    if (!user) return null;
+    if (!user || state.meta.currency !== "£") return null;   // Monzo.me only asks for pounds
     const desc = String(state.meta.name || "").trim().slice(0, 40) || "Splitter.ino";
     return "https://monzo.me/" + encodeURIComponent(user) + "/" + (cents / 100).toFixed(2) + "?d=" + encodeURIComponent(desc);
   }
@@ -502,9 +506,11 @@
     if (Object.keys(want).some((k) => e[k] !== want[k])) upsertBill(Object.assign({ id }, want));
   }
 
+  function defaultCurrency() { const c = lsGet(HOME_CUR); return own(CURRENCIES, c) ? c : "£"; }
   function createLocalBill() {
-    const id = uid();
-    lsSet(LOCAL_PREFIX + id, JSON.stringify(emptyBill()));
+    const id = uid(), bill = emptyBill();
+    bill.meta.currency = defaultCurrency();   // the Bills screen's currency, until the bill's own Setup says otherwise
+    lsSet(LOCAL_PREFIX + id, JSON.stringify(bill));
     upsertBill({ id, kind: "local", name: "", expires: Date.now() + LIFETIME });
     return id;
   }
@@ -580,7 +586,12 @@
     const sp = savedPay(), apps = Object.keys(sp).map((k) => PAY_APPS[k].name + " @" + sp[k]).join(" · ");
     setHTML($("#homePay"), '<div class="subhead">Get paid</div><div class="bill-row" data-pay role="button" tabindex="0">' +
       '<span class="bill-ico">' + ICON.card + '</span><span class="bill-txt"><b>' + (apps ? esc(apps) : "Add your Monzo or Revolut") + "</b><small>" +
-      (apps ? "Added to every bill you're on" : "Friends who owe you pay in one tap") + "</small></span></div>");
+      (apps ? "Added to every bill you're on" : "Friends who owe you pay in one tap") + "</small></span></div>" +
+      '<label class="cur-line"><span>Currency for new bills</span><select class="cur-pick" id="homeCur" aria-label="Currency for new bills">' + curOptions(defaultCurrency()) + "</select></label>");
+  }
+  // £ $ € ¥ for a small dropdown, the one in use picked
+  function curOptions(on) {
+    return Object.keys(CURRENCIES).map((c) => '<option value="' + c + '"' + (c === on ? " selected" : "") + ">" + c + "</option>").join("");
   }
 
   async function openBills() {
@@ -1162,11 +1173,14 @@
     for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768));
     return { data: btoa(s), mimeType: "image/heic" };
   }
-  const cents = (c) => (c / 100).toFixed(2);
+  const cents = (c) => amt(c);
   // Every item is one of something, on its own row: more than this many of one thing stays a single line of them.
   const MAX_ROWS = 40;
   // A line's total split into n prices, to the penny, the odd pennies on the first ones (1000 in 3: 334, 333, 333).
-  function unitPrices(c, n) { const each = Math.floor(c / n), odd = c - each * n; return Array.from({ length: n }, (_, i) => each + (i < odd ? 1 : 0)); }
+  function unitPrices(c, n) {
+    const u = wholeOnly() ? 100 : 1; c = Math.round(c / u);
+    const each = Math.floor(c / n), odd = c - each * n; return Array.from({ length: n }, (_, i) => (each + (i < odd ? 1 : 0)) * u);
+  }
 
   async function scanReceipt(file) {
     if (!file) return;
@@ -1864,7 +1878,11 @@
   }
   function price(v) { return Math.max(0, num(v)); }
   function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
-  function money(cents) { return (cents < 0 ? "-" : "") + state.meta.currency + (Math.abs(cents) / 100).toFixed(2); }
+  // Yen has no pennies: a ¥ bill's amounts are whole, typed, shown and split to the yen (amounts are still kept in
+  // hundredths, so ¥1200 is 120000 here, as £12 is 1200).
+  function wholeOnly() { return state.meta.currency === "¥"; }
+  function amt(c) { return (c / 100).toFixed(wholeOnly() ? 0 : 2); }   // an amount as it's written into a field
+  function money(cents) { return (cents < 0 ? "-" : "") + state.meta.currency + (Math.abs(cents) / 100).toFixed(wholeOnly() ? 0 : 2); }
   function personName(id) { const p = state.people[id]; return p ? (String(p.name || "").trim() || "Unnamed") : "?"; }
 
   // Round fractional cent amounts so they sum exactly to `target` (largest remainder).
@@ -1887,7 +1905,15 @@
 
   // An item's price split between people in whole pennies that add up to the price exactly: £3.95 two ways is £1.98 and
   // £1.97. The odd pennies go to whoever has had fewest of them on this bill so far (`extra`), so they even out.
-  function splitPennies(c, who, extra) {
+  // A ¥ bill splits whole yen: the same split, done in yen, then back in hundredths.
+  function inUnits(c, run) {
+    if (!wholeOnly()) return run(c);
+    const out = run(Math.round(c / 100));
+    Object.keys(out).forEach((k) => { out[k] *= 100; });
+    return out;
+  }
+  function splitPennies(c, who, extra) { return inUnits(c, (u) => splitUnits(u, who, extra)); }
+  function splitUnits(c, who, extra) {
     const each = Math.floor(c / who.length);
     let left = c - each * who.length;
     const out = {}; who.forEach((id) => { out[id] = each; });
@@ -1900,6 +1926,9 @@
   // are exactly splitPennies.
   function splitWeighted(c, who, wt, extra) {
     if (who.every((id) => wt[id] === 1)) return splitPennies(c, who, extra);
+    return inUnits(c, (u) => weightedUnits(u, who, wt, extra));
+  }
+  function weightedUnits(c, who, wt, extra) {
     const W = who.reduce((t, id) => t + wt[id], 0), out = {};
     let left = c;
     who.forEach((id) => { out[id] = Math.floor((c * wt[id]) / W); left -= out[id]; });
@@ -2115,8 +2144,8 @@
   function avLabel(id) { const n = Array.from(String((state.people[id] || {}).name || "").trim()).slice(0, 3); return n.length ? n[0].toUpperCase() + n.slice(1).join("") : "?"; }
   function avatar(id, sm) { return '<span class="av' + (sm ? " sm" : "") + '" style="--c:' + colorOf(id) + '">' + esc(avLabel(id)) + "</span>"; }
   function bigMoney(cents) {
-    const s = (Math.abs(cents) / 100).toFixed(2).split(".");
-    return (cents < 0 ? "-" : "") + '<span class="cur">' + esc(state.meta.currency) + "</span>" + s[0] + '<span class="dec">.' + s[1] + "</span>";
+    const s = amt(Math.abs(cents)).split(".");
+    return (cents < 0 ? "-" : "") + '<span class="cur">' + esc(state.meta.currency) + "</span>" + s[0] + (s[1] ? '<span class="dec">.' + s[1] + "</span>" : "");
   }
 
   // "Monzo", "Revolut", "Monzo & Revolut" or "" for the apps someone can be paid through.
@@ -2161,6 +2190,10 @@
 
   function render() {
     document.body.classList.toggle("home", home);
+    const whole = wholeOnly();
+    document.querySelectorAll('input[data-f="price"], input[data-f="amount"], input[data-f="billTotal"]').forEach((i) => {
+      i.placeholder = whole ? "0" : "0.00"; i.inputMode = whole ? "numeric" : "decimal";
+    });
     const tabs = tabbed(), on = tabNow();
     document.body.classList.toggle("tabbed", tabs);
     $("#tabs").hidden = !tabs;
@@ -2175,6 +2208,9 @@
 
     const admin = canAdmin();
     document.querySelectorAll('[data-sec="meta"] [data-f]').forEach((i) => { setVal(i, state.meta[i.dataset.f]); i.disabled = !admin; });
+    setHTML($("#billCur"), curOptions(state.meta.currency));
+    $("#billCur").value = state.meta.currency;
+    $("#billCur").disabled = !admin;
     document.querySelectorAll("[data-admin]").forEach((b) => { b.hidden = !admin; });
     const guest = !!billId && !isAdmin;
     $("#helpBtn").hidden = !guest || !!state.meta.locked;
@@ -2974,7 +3010,10 @@
   document.addEventListener("input", (e) => {
     const t = e.target, f = t.dataset.f;
     if (!f) return;
-    if (NUMERIC[f]) { const c = cleanNumber(t.value, NUMERIC[f]); if (c !== t.value) t.value = c; }
+    if (NUMERIC[f]) {
+      const spec = wholeOnly() && f !== "service" ? [NUMERIC[f][0], 0] : NUMERIC[f];   // no pennies to type on a ¥ bill
+      const c = cleanNumber(t.value, spec); if (c !== t.value) t.value = c;
+    }
     const sec = t.closest("[data-sec]").dataset.sec;
     if (sec === "meta") write({ ["meta/" + f]: t.value });
     else if (sec === "payments" && own(payDrafts, t.closest("[data-id]").dataset.id)) payDrafts[t.closest("[data-id]").dataset.id][f] = t.value;
@@ -3177,7 +3216,7 @@
         if (!(await ask("Set the bill total to " + money(r.totalC) + "?",
           "Only if you've checked the bill says exactly " + money(r.totalC) + ". Comparing the two is how the app catches a missing or mistyped item.",
           "Yes, the bill says " + money(r.totalC)))) return;
-        return write({ "meta/billTotal": (r.totalC / 100).toFixed(2) });
+        return write({ "meta/billTotal": amt(r.totalC) });
       }
       case "share": return shareText(summaryText());
       case "shareReceipt": return shareReceipt();
@@ -3246,7 +3285,7 @@
           if (!(await ask("Set the bill total to " + money(r.totalC) + "?",
             "Only if you've checked the bill says exactly " + money(r.totalC) + ". Comparing the two is how the app catches a missing or mistyped item.",
             "Yes, the bill says " + money(r.totalC)))) return;
-          write({ "meta/billTotal": (r.totalC / 100).toFixed(2) });
+          write({ "meta/billTotal": amt(r.totalC) });
           billC = r.totalC; confirmed = true;   // and carry on locking: no need to tap Lock again
         }
         if (billC !== r.totalC) {
@@ -3382,7 +3421,7 @@
       buttons: sorted(state.people).map((p) => ({ label: personName(p.id), value: p.id })).concat([{ label: "Cancel", value: null }]),
     });
     if (!who) return;
-    write({ ["payments/" + uid()]: { personId: who, amount: (rem / 100).toFixed(2), note: r.paidTotal ? "The rest" : "Whole bill", order: Date.now() } });
+    write({ ["payments/" + uid()]: { personId: who, amount: amt(rem), note: r.paidTotal ? "The rest" : "Whole bill", order: Date.now() } });
   }
 
   $("#checks").addEventListener("click", (e) => {
@@ -3412,17 +3451,20 @@
       '<span class="claim"><b class="how-a">' + before + "</b>" + (Array.isArray(after) ? after.map((t, i) => '<b class="how-s' + (i + 1) + '">' + t + "</b>").join("") : '<b class="how-b">' + after + "</b>") + "</span>" +
       '<span class="how-name">Burrata</span><span class="who"><span class="stack">' + (kind === "claim" ? "" : av(other)) + av(me, "how-me") + "</span>" +
       (kind === "who" ? '<i class="how-tap"></i>' : "") + "</span>" +
-      '<span class="how-price">' + esc(state.meta.currency) + ' 9.50</span></div>' + (kind === "who" ? "" : '<i class="how-tap"></i>') + under + "</div>";
+      '<span class="how-price">' + esc(money(DEMO)) + "</span></div>" + (kind === "who" ? "" : '<i class="how-tap"></i>') + under + "</div>";
     // the item's bar (as allocBar draws it): your part and theirs, with what each costs
-    const cur = esc(state.meta.currency), them = other ? esc(personName(other)) : "Them";
-    const bar = (mine, theirs, of, a, b) => '<div class="d-split"><i class="me" style="flex:' + mine + ' 1 0"></i><i style="flex:' + theirs + ' 1 0"></i></div>' +
-      '<div class="d-names"><span class="me" style="flex:' + mine + ' 1 0">You ' + mine + "/" + of + "<b>" + cur + a + "</b></span>" +
-      '<span style="flex:' + theirs + ' 1 0">' + them + " " + theirs + "/" + of + "<b>" + cur + b + "</b></span></div>";
+    const DEMO = wholeOnly() ? 120000 : 950, them = other ? esc(personName(other)) : "Them";   // the Burrata: £9.50, or ¥1200
+    const bar = (mine, theirs, of) => {
+      const c = splitWeighted(DEMO, ["a", "b"], { a: mine, b: theirs }, {});
+      return '<div class="d-split"><i class="me" style="flex:' + mine + ' 1 0"></i><i style="flex:' + theirs + ' 1 0"></i></div>' +
+        '<div class="d-names"><span class="me" style="flex:' + mine + ' 1 0">You ' + mine + "/" + of + "<b>" + esc(money(c.a)) + "</b></span>" +
+        '<span style="flex:' + theirs + ' 1 0">' + them + " " + theirs + "/" + of + "<b>" + esc(money(c.b)) + "</b></span></div>";
+    };
     // what a tap on the avatars shows: half each
-    const split = '<div class="how-split how-b">' + bar(1, 1, 2, "4.75", "4.75") + "</div>";
+    const split = '<div class="how-split how-b">' + bar(1, 1, 2) + "</div>";
     // what holding the box brings up: the shares sheet, 2 typed in and then 3, and what each comes to (2/3, then 3/4)
     const shares = '<div class="how-sheet how-b"><span class="how-field"><b class="how-s1">2</b><b class="how-s2">3</b></span><div class="how-sbar">' +
-      '<div class="how-s1">' + bar(2, 1, 3, "6.33", "3.17") + '</div><div class="how-s2">' + bar(3, 1, 4, "7.13", "2.37") + "</div></div></div>";
+      '<div class="how-s1">' + bar(2, 1, 3) + '</div><div class="how-s2">' + bar(3, 1, 4) + "</div></div></div>";
     tutorial([
       [demo("claim", "", "1"), "Tap the box next to an item to claim it."],
       [demo("share", "", "1/2"), "If someone already claimed it, tapping the box means you shared it, and you can claim your portion."],
@@ -3582,6 +3624,14 @@
   $("#codePill").addEventListener("click", () => copy(state.meta.code));
   $("#homeBtn").addEventListener("click", () => { if (!home) goHome(); });
   $("#homePay").addEventListener("click", (e) => { if (e.target.closest("[data-pay]")) editPayLinks(PHONE); });
+  // new bills start in this currency; bills already made keep theirs
+  $("#homePay").addEventListener("change", (e) => { if (e.target.id === "homeCur" && own(CURRENCIES, e.target.value)) { lsSet(HOME_CUR, e.target.value); renderHome(); } });
+  // this bill's currency (the admin's): starts as the Bills screen's, changed here for just this bill
+  $("#billCur").addEventListener("change", (e) => {
+    const c = e.target.value;
+    if (!own(CURRENCIES, c) || !canAdmin() || c === state.meta.currency) return;
+    write({ "meta/currency": c });
+  });
   $("#homeList").addEventListener("click", (e) => {
     const t = e.target.closest("[data-pick]");
     if (!t) return;
