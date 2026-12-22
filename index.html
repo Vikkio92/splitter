@@ -2239,7 +2239,6 @@
         '<button class="claim" data-act="claim" data-vv-tick></button>' +
         '<input class="name" data-f="name" placeholder="What was it?" autocomplete="off" maxlength="60">' +
         '<span class="name-text"></span><span class="who"></span>' +
-        '<input class="qty" data-f="qty" placeholder="×1" inputmode="numeric" aria-label="Quantity" maxlength="6">' +
         '<label class="money"><span class="cur"></span><input data-f="price" placeholder="0.00" inputmode="decimal" aria-label="Price each" maxlength="12"><small class="each" hidden>each</small></label>' +
         '<button class="icon-btn" data-act="delItem" aria-label="Remove">' + ICON.x + '</button>' +
         '<button class="icon-btn" data-act="editItem" aria-label="Edit">' + ICON.edit + "</button></div>" +
@@ -3153,7 +3152,6 @@
         const it = state.items[id];
         if (!String(it.name || "").trim()) { row.querySelector(".name").focus(); return toast("Give it a name first"); }
         if (!(price(it.price) > 0)) { row.querySelector('[data-f="price"]').focus(); return toast("Add a price first"); }
-        if (!(qty(it.qty) > 0)) { row.querySelector('[data-f="qty"]').focus(); return toast("The quantity has to be a whole number"); }
         if (document.activeElement) document.activeElement.blur();
         if (!scanMode()) {
           const shownIds = Array.from(row.querySelectorAll(".chips .chip.on[data-p]"), (c) => c.dataset.p).sort();
