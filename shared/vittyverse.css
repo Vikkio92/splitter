@@ -1119,6 +1119,8 @@ html:where([data-app="splitter"]).sheet-open, html:where([data-app="splitter"]).
 /* paid back: "I've paid Jack" (or "Adam has paid me"), then a tick with Undo; a receipt that's all paid turns quiet */
 :where([data-app="splitter"]) .btn.paid-btn { width: 100%; margin: 8px 0 4px; }
 :where([data-app="splitter"]) .banner .btn.dark { background: color-mix(in srgb, currentColor 14%, transparent); color: inherit; }
+/* asking someone else to pay (or stopping) isn't paying: a neutral button, not the banner's colour */
+:where([data-app="splitter"]) .banner .btn.pf-ask { background: var(--surface); color: var(--text); }
 :where([data-app="splitter"]) .banner.paid .amt { opacity: .55; }
 /* Paid back, in Who pays whom and the receipt: a Paid pill beside the name (tap it to undo), and the amount struck through in its own colour */
 :where([data-app="splitter"]) .xg-from > span:not(.av), :where([data-app="splitter"]) .banner .to > span:not(.av) { display: inline-flex; align-items: center; gap: 8px; }

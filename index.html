@@ -88,7 +88,7 @@
     <p class="legal">Protected by reCAPTCHA. Google's <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Privacy Policy</a> and <a href="https://policies.google.com/terms" target="_blank" rel="noopener">Terms of Service</a> apply.</p>
   </section>
 
-  <section class="display" id="display" data-tab="setup" data-ltab="receipt"></section>
+  <section class="display" id="display" data-tab="setup" data-ltab="everyone"></section>
 
   <section class="card" id="settleUp" data-tab="split" data-gtab="payments" data-ltab="payments" hidden></section>
   <section class="card" id="receipt" data-tab="split" data-gtab="receipt" data-ltab="receipt" hidden></section>
@@ -715,7 +715,6 @@
   function isPaid(t) { return !!state.meta.locked && paidBack(t) >= t.amt; }
   function canTick(t) { return !!state.meta.locked && (canAdmin() || [t.from, t.to].includes(myself())); }
   function setPaid(from, to, cents) {
-    VV.tick();
     return write({ ["paidback/" + from + "/" + to]: cents || null }, "Only " + personName(from) + ", " + personName(to) + " or the admin can change this.");
   }
   // After Pay directly, coming back to Splitter asks whether it went through.
@@ -2362,7 +2361,7 @@
     doneBtn.replaceChildren(...(iAmDone ? [mk("span", "tk"), "You're done"] : ["I'm done"]));
     syncList($("#items"), shown,
       () => withHold(el('<div class="item"><div class="item-row">' +
-        '<button class="claim" data-act="claim"></button>' +
+        '<button class="claim" data-act="claim" data-vv-tick></button>' +
         '<input class="name" data-f="name" placeholder="What was it?" autocomplete="off" maxlength="60">' +
         '<span class="name-text"></span><span class="who"></span>' +
         '<input class="qty" data-f="qty" placeholder="×1" inputmode="numeric" aria-label="Quantity" maxlength="6">' +

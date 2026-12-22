@@ -124,9 +124,10 @@
   }
 
   // ---------- a haptic tick ----------
-  // A light tap felt in the hand, as when an iPhone's own tab bar changes tab. Android has navigator.vibrate; iPhone
-  // Safari has nothing for it, but since iOS 18 it ticks when a switch (a checkbox with the switch attribute) is flipped,
-  // even by a click on its label from code, so a hidden one is flipped. Nothing on a computer.
+  // A light tap felt in the hand, kept for the one tap that's done over and over: ticking something off a list
+  // (claiming an item in Splitter). An app marks that control with data-vv-tick; nothing else ticks. Android has
+  // navigator.vibrate; iPhone Safari has nothing for it, but ticks when a switch (a checkbox with the switch attribute)
+  // is flipped (see below for since iOS 26.5). Nothing on a computer.
   let tickAt = 0;
   function tick() {
     const now = Date.now();
@@ -149,26 +150,24 @@
       label.remove();
     } catch (e) {}
   }
-  // Every tap on something that acts ticks too, gently: a button, a link, a tab, a row that opens, a switch, a picker.
-  // Only a real tap (not a click from code), and only once however many of these it lands in.
+  // A real tap on a [data-vv-tick] control ticks (on iPhone, the switch below does it instead).
   document.addEventListener("click", (e) => {
     if (!e.isTrusted || !e.target.closest || e.target.closest("[data-vv-haptic]")) return;   // iPhone's own, below
-    const t = e.target.closest('button, a[href], summary, label, select, [role="button"], [role="tab"], input[type="checkbox"], input[type="radio"]');
+    const t = e.target.closest("[data-vv-tick]");
     if (t && !t.disabled) tick();
   }, true);
   // Since iOS 26.5 an iPhone only ticks when a finger itself flips a switch: one flipped from code (tick() above) no
-  // longer does. So as a finger lands on a button, a tab or a row that opens, an invisible switch's label is laid over
+  // longer does. So as a finger lands on a [data-vv-tick] control, an invisible switch's label is laid over
   // the page right under it: the tap lands on the label, which passes the tap on to what was under the finger, then
   // flips its switch (the tick). The label sits on the page itself, not in the button, so a tap that redraws the
   // button (claiming an item) can't take it away before it ticks. It goes as soon as the tap is done, or when the
-  // finger moves (a scroll, a drag along the tab bar). A held press can't tick this way, and a link, picker or field
-  // isn't covered.
+  // finger moves (a scroll).
   let pad = null, padTimer = 0, padAt = null;
   const unpad = () => { clearTimeout(padTimer); if (pad) { pad.remove(); pad = null; } };
   document.addEventListener("pointerdown", (e) => {
     unpad();
     if (e.pointerType !== "touch" || !e.isPrimary || navigator.vibrate || !e.target.closest) return;
-    const el = e.target.closest('button, summary, [role="button"], [role="tab"]'), under = e.target;
+    const el = e.target.closest("[data-vv-tick]"), under = e.target;
     if (!el || el.disabled) return;
     const label = document.createElement("label"), sw = document.createElement("input");
     label.setAttribute("data-vv-haptic", ""); label.setAttribute("aria-hidden", "true");
@@ -278,7 +277,7 @@
       paint();
       if (tab !== press.over) {
         press.over = tab;
-        if (!tab.classList.contains("on")) { tab.click(); tick(); }   // open that section now
+        if (!tab.classList.contains("on")) tab.click();   // open that section now
       }
     });
     const release = (e) => {
@@ -295,11 +294,6 @@
     };
     bar.addEventListener("pointerup", release);
     bar.addEventListener("pointercancel", () => { if (press) { press.dragging = true; release(); } });
-    // a tap on another tab ticks too
-    bar.addEventListener("click", (ev) => {
-      const tab = ev.target.closest && ev.target.closest(".tabbar > a, .tabbar > button");
-      if (ev.isTrusted && tab && Date.now() - draggedAt > 400) tick();
-    });
   }
   const pills = () => document.querySelectorAll(".tabbar").forEach(pill);
 
@@ -604,14 +598,14 @@
       held = false;
       x = e.clientX; y = e.clientY;
       el.classList.add("vv-holding");
-      timer = setTimeout(() => { held = true; el.classList.remove("vv-holding"); tick(); fn(e); }, ms);   // a held press ticks as it takes
+      timer = setTimeout(() => { held = true; el.classList.remove("vv-holding"); fn(e); }, ms);
     });
     el.addEventListener("pointermove", (e) => { if (Math.hypot(e.clientX - x, e.clientY - y) > 10) cancel(); });
     el.addEventListener("pointerup", cancel);
     el.addEventListener("pointercancel", cancel);
     el.addEventListener("pointerleave", cancel);
     el.addEventListener("click", (e) => { if (held) { e.preventDefault(); e.stopImmediatePropagation(); held = false; } }, true);
-    el.addEventListener("contextmenu", (e) => { e.preventDefault(); if (!held) { cancel(); tick(); fn(e); } });
+    el.addEventListener("contextmenu", (e) => { e.preventDefault(); if (!held) { cancel(); fn(e); } });
   }
 
   // ---------- press: a button that acts as the finger lifts ----------
