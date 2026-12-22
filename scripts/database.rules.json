@@ -153,6 +153,7 @@
                   "in": { ".validate": "newData.isString() && (newData.val() === 'all' || (newData.val().matches(/^[a-z0-9]{1,32}$/) && newData.val() !== $personId && newData.parent().parent().parent().parent().parent().parent().parent().child('bills').child($billId).child('people').child(newData.val()).exists()))" },
                 "with": {
                   "$p": {
+                    ".write": "auth != null && !newData.exists() && (root.child('bills').child($billId).child('meta').child('expires').isNumber() && root.child('bills').child($billId).child('meta').child('expires').val() > now) && root.child('bills').child($billId).child('meta').child('locked').val() !== true && root.child('bills').child($billId).child('claims').child($p).val() === auth.uid",
                     ".validate": "$p.matches(/^[a-z0-9]{1,32}$/) && $p !== $personId && newData.val() === true && newData.parent().parent().parent().parent().parent().parent().parent().parent().child('bills').child($billId).child('people').child($p).exists()"
                   }
                 },

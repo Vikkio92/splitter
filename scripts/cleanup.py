@@ -10,9 +10,13 @@ URLs unless they look like a real bill id; anything else is deleted via the requ
 
 Set DRY_RUN=1 to report what would be deleted without deleting anything.
 
-If there are more live bills than MAX_LIVE_BILLS (default 200), or more junk than MAX_JUNK
-(default 2000), the run fails on purpose after cleaning up, so GitHub emails the repo owner
-about possible spam.
+A live bill far bigger than any real one (more items, people or payments than LIMITS) is
+deleted too: the database can be filled from a browser, and a few huge bills would otherwise
+use it up for everyone until they expire.
+
+If there are more live bills than MAX_LIVE_BILLS (default 200), more junk than MAX_JUNK
+(default 2000), or any oversized bill, the run fails on purpose after cleaning up, so GitHub
+emails the repo owner about possible spam.
 """
 import json
 import os
@@ -28,6 +32,7 @@ DATABASE_URL = "https://bill-splitter-233a5-default-rtdb.europe-west1.firebaseda
 SCOPES = ["https://www.googleapis.com/auth/firebase.database", "https://www.googleapis.com/auth/userinfo.email"]
 BILL_ID = re.compile(r"^[a-z0-9]{16,32}$")
 BATCH = 500
+LIMITS = {"items": 400, "people": 60, "payments": 200}   # far above any real restaurant bill
 
 
 def main():
@@ -64,6 +69,19 @@ def main():
             delete[f"bills/{bill_id}"] = None
     expired = len(delete)
 
+    # Live bills far bigger than any real one: delete them (and so their records, below).
+    oversized = 0
+    for bill_id in sorted(live):
+        try:
+            big = any(len(get(f"bills/{bill_id}/{part}", shallow=True)) > cap for part, cap in LIMITS.items())
+        except Exception:
+            continue
+        if big:
+            live.discard(bill_id)
+            delete[f"bills/{bill_id}"] = None
+            oversized += 1
+    expired += oversized
+
     # Leftovers whose bill isn't live. Codes are judged by where they point, not by the bill's meta,
     # so a bill can't get someone else's code deleted.
     for node in ("owners", "secrets"):
@@ -75,7 +93,7 @@ def main():
             delete[f"codes/{code}"] = None
     leftovers = len(delete) - expired
 
-    print(f"Live bills: {len(live)}. Expired or junk bills: {expired}. Leftover records: {leftovers}."
+    print(f"Live bills: {len(live)}. Expired or junk bills: {expired - oversized}. Oversized bills: {oversized}. Leftover records: {leftovers}."
           + (f" Bills that couldn't be read: {read_errors}." if read_errors else ""))
     if not delete:
         print("Nothing to delete.")
@@ -88,7 +106,7 @@ def main():
             session.patch(f"{DATABASE_URL}/.json", data=json.dumps(chunk), timeout=60).raise_for_status()
         print(f"Deleted {len(delete)} entries.")
 
-    if len(live) > int(os.environ.get("MAX_LIVE_BILLS", "200")) or len(delete) > int(os.environ.get("MAX_JUNK", "2000")):
+    if oversized or len(live) > int(os.environ.get("MAX_LIVE_BILLS", "200")) or len(delete) > int(os.environ.get("MAX_JUNK", "2000")):
         print("ALERT: far more bills or junk than normal. Someone may be spamming the database.")
         sys.exit(1)
 

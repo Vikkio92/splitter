@@ -1,13 +1,15 @@
-// Offline support: network first (so updates show up straight away), cache as fallback.
-// Only the app's own files, the Firebase SDK and the fonts are cached; live database traffic is left alone.
-const CACHE = "splitter-v188";
-const ASSETS = ["./", "./index.html", "./firebase-config.js", "./manifest.json", "./icon-180.png", "./icon-192.png", "./icon-512.png", "./mark.png",
-  // the shared VittyVerse stylesheet, script, QR code libraries (for an offline bill) and fonts (same site, in ../shared)
-  "./shared/vittyverse.css", "./shared/vittyverse.js", "./shared/vendor/qrcode.js", "./shared/vendor/jsQR.js", "./shared/fonts/inter-latin.woff2", "./shared/fonts/inter-latin-ext.woff2",
-  "./shared/fonts/space-grotesk-latin.woff2", "./shared/fonts/space-grotesk-latin-ext.woff2"];
+// Offline support, and a fast start on poor restaurant wifi: the app's files come from this phone's copy straight away.
+// Every change to the app gives this file a new CACHE version, so the phone fetches the new set as soon as it's
+// published (in the background), and the next launch opens it. Only the app's own files and the Firebase SDK
+// (whose address has its version in it) are kept; live database traffic is left alone.
+const CACHE = "splitter-v189";
+const ASSETS = ["./", "./firebase-config.js", "./manifest.json", "./icon-180.png", "./icon-192.png", "./icon-512.png", "./mark.png",
+  // the shared VittyVerse stylesheet, script and QR code libraries (for an offline bill) (same site, in ../shared)
+  "./shared/vittyverse.css", "./shared/vittyverse.js", "./shared/vendor/qrcode.js", "./shared/vendor/jsQR.js"];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  // "reload" skips the browser's own copy (GitHub Pages lets it keep one for 10 minutes), so a new version is stored whole
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {
@@ -22,24 +24,15 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET") return;
-  const cacheable = ["www.gstatic.com", "fonts.googleapis.com", "fonts.gstatic.com"];
-  if (url.origin !== location.origin && !cacheable.includes(url.hostname)) return;
+  if (url.origin !== location.origin && url.hostname !== "www.gstatic.com") return;
   if (url.pathname.includes("/recaptcha/")) return;   // let reCAPTCHA talk to Google directly
 
   e.respondWith(
-    caches.open(CACHE).then((cache) => {
-      const cached = () => cache.match(e.request, { ignoreSearch: true });
-      // The app's own files always ask the website whether there's a newer version (GitHub Pages
-      // otherwise lets phones reuse a copy for 10 minutes); other files come from the browser's cache.
-      const ownFile = url.origin === location.origin;
-      const net = (ownFile ? fetch(e.request.url, { cache: "no-cache", credentials: "same-origin" }) : fetch(e.request)).then((res) => {
-        if (res.ok) cache.put(e.request, res.clone());
+    caches.open(CACHE).then((cache) =>
+      cache.match(e.request, { ignoreSearch: true }).then((hit) => hit || fetch(e.request).then((res) => {
+        if (res.ok && (url.origin === location.origin || url.pathname.startsWith("/firebasejs/"))) cache.put(e.request, res.clone());
         return res;
-      });
-      net.catch(() => {});
-      // Slow restaurant wifi: fall back to the cached copy after 3 seconds.
-      const slow = new Promise((r) => setTimeout(r, 3000)).then(cached);
-      return Promise.race([net, slow]).then((res) => res || net).catch(cached);
-    })
+      }))
+    )
   );
 });

@@ -447,7 +447,8 @@
     const v = themeNow();
     if (v === "auto") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = v;
     const splash = document.documentElement.classList.contains("vv-splashing") && getComputedStyle(document.documentElement).getPropertyValue("--splash").trim();
-    const bg = splash || (isDark() ? "#000000" : "#f2f2f7");   // the status bar matches the page (or the splash, while it's up)
+    // the status bar matches the page (or the splash, while it's up)
+    const bg = splash || getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() || (isDark() ? "#050504" : "#f2f2f7");
     document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", bg));
     document.querySelectorAll("[data-vv-theme] button").forEach((b) => b.classList.toggle("on", b.dataset.v === v));
     dispatchEvent(new Event("vv-theme"));

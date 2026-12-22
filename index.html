@@ -11,37 +11,34 @@
 <meta property="og:url" content="https://vikkio92.github.io/splitter/">
 <meta property="og:image" content="https://vikkio92.github.io/splitter/icon-512.png">
 <meta name="twitter:card" content="summary">
-<meta name="theme-color" content="#f2f1ec" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0b0b0c" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#050504" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Splitter">
 <script>
-  // Splitter has one working address, the public one: shared bills only work there (Firebase App Check accepts
-  // that site only), and friends must be able to open bill links. The code lives in VittyVerse and is published
-  // there automatically (see README). Opened anywhere else, go there; add ?here to stay, e.g. to look at an edit.
   window.SPLITTER_URL = "https://vikkio92.github.io/splitter/";
   if (!location.href.startsWith(SPLITTER_URL) && !/[?&]here\b/.test(location.search)) location.replace(SPLITTER_URL + location.hash);
-  // Apply the VittyVerse light/dark choice (shared by every app) before anything paints.
   try { var t = localStorage.getItem("vittyverse-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
 </script>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
-<!-- Opening a shared bill goes through Firebase, reCAPTCHA (App Check) and sign-in before the bill can load.
-     Start those connections and the Firebase code downloads while the page itself loads.
-     The SDK version here must match SDK in the script below. -->
-<link rel="preconnect" href="https://www.gstatic.com">
-<link rel="preconnect" href="https://www.google.com">
-<link rel="preconnect" href="https://content-firebaseappcheck.googleapis.com">
-<link rel="preconnect" href="https://identitytoolkit.googleapis.com">
-<link rel="preconnect" href="https://securetoken.googleapis.com">
-<link rel="preconnect" href="https://bill-splitter-233a5-default-rtdb.europe-west1.firebasedatabase.app">
-<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js">
-<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.19.0/firebase-database.js">
-<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js">
-<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.19.0/firebase-app-check.js">
+<script>
+  (function () {
+    var shared = /[#&]b=/.test(location.hash);
+    try { shared = shared || (JSON.parse(localStorage.getItem("splitter-bills")) || []).some(function (b) { return b.kind === "shared"; }); } catch (e) {}
+    if (!shared) return;
+    ["https://www.gstatic.com", "https://www.google.com", "https://content-firebaseappcheck.googleapis.com", "https://identitytoolkit.googleapis.com",
+     "https://securetoken.googleapis.com", "https://bill-splitter-233a5-default-rtdb.europe-west1.firebasedatabase.app"].forEach(function (h) {
+      var l = document.createElement("link"); l.rel = "preconnect"; l.href = h; document.head.appendChild(l);
+    });
+    ["app", "database", "auth", "app-check"].forEach(function (m) {
+      var l = document.createElement("link"); l.rel = "modulepreload"; l.href = "https://www.gstatic.com/firebasejs/12.19.0/firebase-" + m + ".js"; document.head.appendChild(l);
+    });
+  })();
+</script>
 <!-- All styling comes from the shared VittyVerse stylesheet; data-app on <html> picks Splitter's accent and section. -->
 <link rel="stylesheet" href="./shared/vittyverse.css">
 <!-- no zoom, the sliding pill and the suite's motion: shared by every VittyVerse page -->
@@ -51,7 +48,6 @@
 <!-- the opening splash (shared/vittyverse.js takes it away) -->
 <div class="vv-splash" aria-hidden="true"><img src="mark.png" alt=""><b>Splitter<span>.ino</span></b><small class="tagline">Split the bill.<span>Accountant style.</span></small></div>
 <script>
-  // Start on the home page so nothing else flashes up while the app loads; a bill link opens the bill instead.
   if (/^#b=/.test(location.hash)) document.body.classList.remove("home");
 </script>
 <main>
@@ -69,9 +65,13 @@
   </div>
   <div class="whoami" id="whoami"></div>
 
-  <div class="bar" id="sharedBar" hidden>
-    <label class="me">You are <select id="meSel"></select></label>
-  </div>
+  <!-- a guest's first screen: who they are, one tap on their name -->
+  <section class="pick" id="sharedBar" hidden>
+    <h2>Who are you?</h2>
+    <p class="pick-sub" id="pickSub"></p>
+    <div class="pick-grid" id="pickGrid"></div>
+    <button class="pick-app" id="pickApp" data-act="useApp" hidden>Open in the Splitter app</button>
+  </section>
 
   <section id="home">
     <div class="home-hero">
@@ -112,8 +112,6 @@
     </div>
   </section>
 
-  <section class="card" id="foodWait" data-tab="food" hidden><p class="empty">Confirm everyone at the table under Setup first.</p></section>
-
   <section class="card edit" id="itemsCard" data-tab="food">
     <div class="card-head"><h2 id="itemsHead">Items</h2><span class="count" id="itemsCount"></span></div>
     <button class="btn add primary" id="scanBtn" hidden><svg class="i" viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M8 9h8M8 12h8M8 15h5"/></svg>Scan receipt</button>
@@ -125,13 +123,14 @@
   <button class="btn add primary" id="doneBtn" data-tab="food" hidden>I'm done</button>
 
   <section class="card edit admin-card" id="paymentsCard" data-tab="payments" data-ltab="payments">
-    <div class="card-head"><h2>Payments</h2></div>
+    <div class="card-head"><h2>Paid</h2></div>
     <div id="paySum"></div>
     <p class="empty" id="paymentsEmpty">No payments yet.</p>
     <div id="payments" data-sec="payments"></div>
     <div class="btn-row" data-admin>
       <button class="btn add primary" id="addPayment"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add payment</button>
       <button class="btn add dark" id="paidAll"></button>
+      <button class="btn add dark" id="paidOther" hidden>Someone else</button>
     </div>
   </section>
 
@@ -171,15 +170,15 @@
   const CURRENT = "splitter-current";      // id of the bill that's open
   const LOCAL_PREFIX = "splitter-local:";  // + id -> a bill that lives only on this phone
   const HOME_CUR = "splitter-currency";     // the currency new bills start in: the one last picked for a bill
-  // The currencies a bill can be in: its symbol, and the code a payment app wants.
   const CURRENCIES = { "£": "GBP", "$": "USD", "€": "EUR", "¥": "JPY" };
   const KEYS = "bill-splitter-key:";       // + bill id -> admin key, if this device is an admin
   const SDK = window.FIREBASE_SDK || "https://www.gstatic.com/firebasejs/12.19.0/";   // and the modulepreload links in <head>
-  // Models that read receipt photos (Firebase AI Logic, Gemini Developer API), tried in order if one is busy.
   const RECEIPT_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash"];
   const DEFAULT_META = { currency: "£", service: "", billTotal: "" };
   const LIFETIME = 3 * 24 * 60 * 60 * 1000;   // every bill deletes itself 3 days after it's created
-  const COLORS = ["#ff9f6b", "#8fa8ff", "#5fdcb3", "#ffd25e", "#e693ff", "#6fd3ff", "#ff8fab", "#b4e86a"];
+  let clockSkew = 0;
+  const serverNow = () => Date.now() + clockSkew;
+  const COLORS = ["#ff9f6b", "#8fa8ff", "#5fdcb3", "#e693ff", "#6fd3ff", "#c7a6ff", "#f0a37a", "#9fc3d9"];
 
   const ICON = {
     x: '<svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
@@ -202,37 +201,16 @@
     qr: '<svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3M21 14v.01M14 21h3M20.5 17.5v3.5"/></svg>',
   };
 
-  // ---------- state ----------
-  // Bill shape (same locally and in Firebase):
-  // { meta: {currency, service, billTotal, locked},
-  //   people:   { id: {name, order} },
-  //   items:    { id: {name, price, qty, order, people: {personId: true}} },
-  //   In scan mode (meta.mode "scan") items are claimed unit by unit instead of ticked:
-  //   items.units: { personId: {n, with: {personId: true}} } — n of the item, shared with `with`;
-  //   or { personId: {in: claimerId} }: sharing someone else's claim (one of their n), written by the person joining;
-  //   items.rev counts claim changes, so two phones can't both take the last one.
-  //   payments: { id: {personId, amount, note, order} } }
-  //   items also carry createdBy (device uid) once the bill is shared,
-  //   claims: { personId: uid } and devices: { uid: personId } link each phone to exactly one person.
   let state, billId = null, remote = null, loaded = true, online = false;
   let authUid = null, isAdmin = true, adminKey = null;   // a bill on this device only: you're the admin
   let localId = null;    // id of the open bill when it lives only on this phone
-  // Items added or changed here that the user hasn't tapped "Confirm" on yet. Purely a visual cue:
-  // edits save as you type either way.
-  // An item being added or edited is a draft (items.draft = the editor's device id, or true on a bill
-  // that's only on this phone). Drafts are only shown to whoever is editing them, don't count towards any
-  // total, and become part of the bill when Confirm is tapped.
-  // Guests' items are theirs alone unless they choose to split; this remembers "Split with others"
-  // being open on an item before anyone else has been ticked.
   const splitOpen = new Set();
-  // A payment being added or edited, like an item, only counts once Confirm is tapped. Until then it stays on this
-  // device ({id: {personId, amount, note, order}}), so the bill (and anyone else looking at it) never sees a half-typed
-  // payment; editing a confirmed one leaves the confirmed amount counting until the change is confirmed. "Pay the
-  // rest" skips this: it's confirmed the moment you pick who paid.
   let payDrafts = {};
+  let typed = {}, typedTimer = 0;   // text typed in a shared bill and not sent yet (see typeWrite)
+  let unsaved = 0;                  // changes the sharing service hasn't confirmed yet (see track)
+  let openSeq = 0, creating = false;   // which openShared is current; a share being created (see openShared, shareLink)
   const payDraftOpen = () => Object.keys(payDrafts)[0];
 
-  // In a shared bill you have to pick who you are before you can edit anything.
   function picked() { return !billId || !!meId(); }
   function canAdmin() { return isAdmin && picked(); }
   function myDraft(it) { return !!it.draft && (!billId || it.draft === true || it.draft === authUid); }
@@ -244,22 +222,18 @@
     return Array.from(crypto.getRandomValues(new Uint8Array(n)), (x) => a[x % 36]).join("");
   }
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
-  function lsSet(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} }
+  function lsSet(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); return true; } catch (e) { return false; } }
 
   function emptyBill() { return normalize(null); }
-  // Data can come from other people's phones, so anything that ends up in the page's HTML is
-  // checked here: ids must be plain letters/digits and the currency/code can't carry markup.
   const SAFE_ID = /^[A-Za-z0-9]{1,128}$/;
   const MONZO = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;   // a Monzo.me or Revolut.me username
-  // Apps people can be paid through, each with a link that opens the payment with the amount filled in.
   const PAY_APPS = { monzo: { name: "Monzo", host: "monzo.me" }, revolut: { name: "Revolut", host: "revolut.me" } };
-  // revolut.me/<user>?amount=<pence> opens Revolut's payment page with the amount filled in.
   function revolutLink(pid, cents) {
     const user = (state.people[pid] || {}).revolut;
     const code = CURRENCIES[state.meta.currency];
-    return user ? "https://revolut.me/" + encodeURIComponent(user) + "?amount=" + Math.round(cents) + (code ? "&currency=" + code : "") : null;
+    const minor = wholeOnly() ? Math.round(cents / 100) : Math.round(cents);
+    return user ? "https://revolut.me/" + encodeURIComponent(user) + "?amount=" + minor + (code ? "&currency=" + code : "") : null;
   }
-  // monzo.me/<user>/<amount>?d=<description> opens Monzo's payment page with everything filled in.
   function monzoLink(pid, cents) {
     const user = (state.people[pid] || {}).monzo;
     if (!user || state.meta.currency !== "£") return null;   // Monzo.me only asks for pounds
@@ -268,7 +242,6 @@
   }
   function cleanMap(m, each) {
     const out = {};
-    // Skip ids that would collide with built-in object properties ("constructor", "toString"...).
     if (m && typeof m === "object") Object.keys(m).forEach((k) => { if (SAFE_ID.test(k) && !(k in Object.prototype)) out[k] = each ? each(m[k]) : m[k]; });
     return out;
   }
@@ -291,11 +264,8 @@
           ...(u && SAFE_ID.test(String(u.in || "")) ? { in: String(u.in) } : {}) })),
       })),
       claims: cleanMap(v.claims), devices: cleanMap(v.devices),
-      // pay for me: payfor[asker] = { by: payer, ok: true once the payer says yes }
       payfor: cleanMap(v.payfor, (q) => (q && SAFE_ID.test(String(q.by || "")) ? (q.ok === true ? { by: String(q.by), ok: true } : { by: String(q.by) }) : {})),
-      // I'm done: done[person] = true once a guest says they've claimed everything (cleared when they change a claim)
       done: Object.fromEntries(Object.entries(cleanMap(v.done)).filter(([, x]) => x === true)),
-      // paid back: paidback[from][to] = what was paid (in hundredths), once either of them (or the admin) says so
       paidback: cleanMap(v.paidback, (m) => Object.fromEntries(Object.entries(cleanMap(m)).filter(([, x]) => Number.isInteger(x) && x > 0))),
     };
   }
@@ -308,16 +278,16 @@
     if (v === null) delete obj[last]; else obj[last] = v;
   }
 
-  // Every edit goes through here as {"path/to/field": value}; null deletes.
   const trail = [];   // the last few taps and saves (no names or amounts), for "Copy details"
   function note(what) { trail.push(Math.round(performance.now()) + " " + what); if (trail.length > 80) trail.shift(); }
   function write(paths, deniedMsg) {
     note("write " + Object.keys(paths).map((p) => p + "=" + (paths[p] === null ? "null" : typeof paths[p] === "object" ? "{" + Object.keys(paths[p]).join(",") + "}" : typeof paths[p])).join(" "));
-    if (remote) return remote.write(paths, deniedMsg);   // a promise: whether it saved
+    if (remote) { flushTyped(); return remote.write(paths, deniedMsg); }   // a promise: whether it saved
     Object.keys(paths).forEach((p) => setPath(state, p.split("/"), paths[p]));
-    lsSet(LOCAL_PREFIX + localId, JSON.stringify(state));
+    const saved = lsSet(LOCAL_PREFIX + localId, JSON.stringify(state));
+    if (!saved) toast("Not saved: this phone's storage for Splitter is full");
     render();
-    return Promise.resolve(true);
+    return Promise.resolve(saved);
   }
 
   function meId() {
@@ -330,19 +300,18 @@
     const id = billId ? meId() : state.meta.me;
     return id && state.people[id] ? id : null;
   }
-  // "Which one is you?" — used before sharing or locking a bill that doesn't know yet.
   function askWhoYouAre() {
+    if (!Object.keys(state.people).length) { goTab("setup"); toast("Add everyone at the table first"); return Promise.resolve(null); }
     return sheet({
-      title: "Which one is you?", text: "So your items are ticked to you and the app knows which receipt is yours.",
+      title: "Which one is you?", text: "",
       buttons: sorted(state.people).map((p) => ({ label: String(p.name || "").trim() || "Unnamed", value: p.id })).concat([{ label: "Cancel", value: null }]),
     });
   }
 
-  // Link this phone to a person (or to nobody), releasing any previous pick in the same write.
   async function pickPerson(pid) {
     const old = state.devices[authUid], paths = {};
     if (meId()) return;
-    if (pid && !(await ask("Are you " + personName(pid) + "?", "You can't change this afterwards. Only the bill's admin can undo it.", "Yes, I'm " + personName(pid)))) {
+    if (pid && !(await ask("Are you " + personName(pid) + "?", "Only the admin can undo this.", "Yes, I'm " + personName(pid)))) {
       if (document.activeElement) document.activeElement.blur();
       render();   // put the picker back to "Choose…"
       return;
@@ -353,7 +322,6 @@
     write(paths, "Someone else has already picked that name");
   }
 
-  // ---------- in-app dialogs (native alert/confirm/prompt are blocked in some browsers and installed apps) ----------
   let closeSheet = null;
   function sheet({ title, text = "", input = null, link = null, body = null, buttons, stay = false }) {
     if (closeSheet) closeSheet(null);
@@ -366,7 +334,7 @@
       if (input) {
         inp.value = input.value || ""; inp.placeholder = input.placeholder || "";
         inp.autocapitalize = input.caps ? "characters" : "sentences";
-        inp.inputMode = input.numeric ? "numeric" : "text";   // a number pad
+        inp.inputMode = input.decimal ? "decimal" : input.numeric ? "numeric" : "text";   // a number pad (with a point for money)
         if (input.numeric) inp.pattern = "[0-9]*"; else inp.removeAttribute("pattern");
         if (input.max) inp.maxLength = input.max; else inp.removeAttribute("maxlength");
         inp.style.textTransform = input.caps ? "uppercase" : "";
@@ -411,9 +379,6 @@
       if (input) inp.focus({ preventScroll: true });
     });
   }
-  // Swiping the sheet down to close it is the suite's (shared/vittyverse.js): it taps #scrim, as a tap outside would.
-  // On phones the keyboard covers the bottom of the screen, where sheets sit. Size the sheet's layer to the
-  // part of the screen that's actually visible, so the field being typed in stays in view.
   function fitSheet() {
     const vv = window.visualViewport, modal = $("#modal");
     if (!vv) return;
@@ -438,8 +403,6 @@
   const ask = (title, text, ok, kind = "primary") =>
     sheet({ title, text, buttons: [{ label: "Cancel", value: false }, { label: ok, value: true, kind }] });
 
-  // ---------- bills on this phone ----------
-  // [{ id, kind: "local" | "shared" | "offline", name, role: "admin" | "guest", locked, at }], newest first.
   function bills() { try { return JSON.parse(lsGet(BILLS)) || []; } catch (e) { return []; } }
   function saveBills(list) { lsSet(BILLS, JSON.stringify(list)); }
   function upsertBill(entry) {
@@ -448,23 +411,19 @@
     else list.unshift(Object.assign({ at: Date.now() }, entry));
     saveBills(list);
   }
-  function dropBill(id) { saveBills(bills().filter((b) => b.id !== id)); lsSet(LOCAL_PREFIX + id, null); lsSet(OFFLINE_PREFIX + id, null); lsSet("splitter-ready:" + id, null); }
+  function dropBill(id) {
+    saveBills(bills().filter((b) => b.id !== id));
+    [LOCAL_PREFIX, OFFLINE_PREFIX, "splitter-ready:", KEYS, PAY_FILLED].forEach((k) => lsSet(k + id, null));
+  }
   function currentId() { return billId || localId; }
-  // Join codes: 6 characters, no look-alikes (0/O, 1/I/L).
   const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
   function newCode() { return Array.from(crypto.getRandomValues(new Uint8Array(8)), (x) => CODE_CHARS[x % CODE_CHARS.length]).join(""); }
   function formatCode(c) { const h = Math.ceil(c.length / 2); return c.slice(0, h) + " " + c.slice(h); }
 
-  // ---------- the app or the browser ----------
-  // Installed (opened from the Home Screen) or in a browser tab. On an iPhone the two keep separate bills and pay
-  // details, and a page can't tell whether the app is on the Home Screen, or send a link into it.
   const isInstalled = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
   const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const PHONE_OS = IOS || /Android/i.test(navigator.userAgent);
   let installPrompt = null;   // Android/desktop Chrome's own install prompt, once it offers one
-  // Save Splitter.ino as a web app: the first time a guest opens a bill in a phone's browser, before they pick their name
-  // (a name picked here is this browser's, so it couldn't be picked again in the app), once per bill. The bill gets
-  // into the app with its join code.
   function useTheApp() {
     const code = state.meta.code;
     const how = IOS ? "Tap Share (in Safari it may be under •••), then Add to Home Screen. Then"
@@ -473,7 +432,6 @@
       '<div class="code-big" id="appCode" role="button" tabindex="0" aria-label="Copy the code">' + esc(formatCode(code)) + "</div>" +
       '<p class="app-step"><b>Not yet?</b> ' + esc(how) + " open it and join with the same code.</p>" +
       (installPrompt ? '<button class="btn" id="appInstall">Install</button>' : "");
-    // A tap on the code, or Copy code, copies it.
     const copyCode = () => VV.copy(code).then((ok) => toast(ok ? "Copied to clipboard" : "Press and hold the code to copy it"));
     const shown = sheet({
       title: "Save Splitter.ino as a web app", text: "Your bills and pay details stay in it.", body,
@@ -498,13 +456,22 @@
     return !Object.keys(st.people).length && !Object.keys(st.items).length && !Object.keys(st.payments).length &&
       !String(st.meta.name || "").trim() && !String(st.meta.service || "").trim() && !String(st.meta.billTotal || "").trim();
   }
-  // Keep the list's name/role/status in step with the open bill.
   function syncEntry() {
     const id = currentId(), e = id && bills().find((b) => b.id === id);
     if (!e || !loaded) return;
-    const want = { name: String(state.meta.name || ""), locked: !!state.meta.locked, role: billId && !isAdmin ? "guest" : "admin" };
+    const want = { name: String(state.meta.name || ""), locked: !!state.meta.locked, role: billId && !isAdmin ? "guest" : "admin", stand: standing() };
     if (billId && state.meta.expires) want.expires = state.meta.expires;
-    if (Object.keys(want).some((k) => e[k] !== want[k])) upsertBill(Object.assign({ id }, want));
+    if (Object.keys(want).some((k) => JSON.stringify(e[k]) !== JSON.stringify(want[k]))) upsertBill(Object.assign({ id }, want));
+  }
+  function standing() {
+    const r = last, me = myself();
+    if (!r || !me || !own(r.share, me)) return null;
+    if (!state.meta.locked) return r.share[me] > 0 ? { k: "share", amt: money(r.share[me]), note: "Your share so far" } : null;
+    const outs = r.transfers.filter((t) => t.from === me), ins = r.transfers.filter((t) => t.to === me);
+    const owe = outs.filter((t) => !isPaid(t)), back = ins.filter((t) => !isPaid(t));
+    if (owe.length) return { k: "owe", amt: money(owe.reduce((a, t) => a + t.amt, 0)), note: "You owe " + namesList(owe.map((t) => t.to)) };
+    if (back.length) return { k: "owed", amt: money(back.reduce((a, t) => a + t.amt, 0)), note: (ins.length - back.length) + " of " + ins.length + " paid you back" };
+    return { k: "square", amt: "", note: "Settled" };
   }
 
   function defaultCurrency() { const c = lsGet(HOME_CUR); return own(CURRENCIES, c) ? c : "£"; }
@@ -524,7 +491,6 @@
     history.replaceState(null, "", location.pathname + location.search);
     render();
   }
-  // Leave whatever bill is open (tidying away a blank draft).
   function closeCurrent(nextId) {
     if (localId && localId !== nextId && isEmptyBill(state)) dropBill(localId);
     if (remote) leaveShared();
@@ -540,24 +506,16 @@
     state = normalize(null); loaded = false; billId = id; isAdmin = !!lsGet(KEYS + id);
     lsSet(CURRENT, id);
     VV.swap(render);
-    openShared(id, { key }).catch(() => { billId = null; loaded = true; isAdmin = true; toast("Couldn't open that bill. Are you online?"); render(); });
+    openShared(id, { key }).catch(() => { if (billId !== id) return; toast("Couldn't open that bill. Are you online?"); goHome(); });
   }
-  // The home page: no bill open, just "New bill" and the list of bills on this phone.
   let home = false;
-  // A bill is in tabs (the suite's tab bar). The admin's: Setup (the total, the bill, the people), Items, Payments, and
-  // Split (the checklist, who pays what, who pays whom); it opens on Setup until the people are confirmed, then on
-  // Items. A guest's, once they've said who they are: Items and Receipt (theirs so far). `tab` is the one you picked
-  // since the bill opened. A locked bill has Receipt, Everyone and Payments for the admin; for a guest it is one page.
   let tab = null;
   const guestTabs = () => !!billId && !isAdmin;
-  // A locked bill: the admin's tabs are Everyone, Receipts (anyone's) and Payments; a guest's, Receipt and Payments. Payments is
-  // Settle up (what's left to pay or collect), and for the admin who pays whom; Receipt is the itemised receipt.
   const lockedTabs = () => !!state.meta.locked && !guestTabs();
   const tabbed = () => !home && loaded && (isAdmin || !!meId());
   const tabsFor = () => (lockedTabs() ? ["everyone", "receipt", "payments"] : guestTabs() ? (state.meta.locked ? ["receipt", "payments"] : ["food", "receipt", "payments"])
     : ["setup", "food", "payments", "split"]);
   const tabNow = () => (tab && tabsFor().includes(tab) ? tab : state.meta.locked ? "payments" : guestTabs() || state.meta.peopleLocked ? "food" : "setup");
-  // Something on another tab needs looking at (an item still being edited, the bill total): go there first.
   function goTab(t) { if (tabbed() && tabNow() !== t) { tab = t; render(); } }
   function goHome() {
     closeCurrent(null);
@@ -571,39 +529,48 @@
   function expiresAt(b) { return b.expires || (b.at || Date.now()) + LIFETIME; }
   function expiresIn(b) {
     const left = expiresAt(b) - Date.now(), h = Math.max(1, Math.round(left / 3600000));
-    return "deletes in " + (h >= 36 ? Math.round(h / 24) + " days" : h + (h === 1 ? " hour" : " hours"));
+    return h > 24 ? "" : "deletes in " + h + (h === 1 ? " hour" : " hours");
   }
 
   function billRows(cur) {
     const when = (t) => new Date(t || Date.now()).toLocaleDateString(undefined, { day: "numeric", month: "short" });
     return bills().map((b) => {
       const sub = b.kind === "local" ? "Only on this phone" : b.kind === "offline" ? "Guest · Offline copy" : (b.role === "guest" ? "Guest" : "Admin") + " · " + (b.locked ? "Locked" : "Open");
+      const st = b.stand && typeof b.stand === "object" ? b.stand : null, ends = expiresIn(b);
       return '<div class="bill-row' + (b.id === cur ? " on" : "") + '" data-pick="' + esc(b.id) + '" role="button" tabindex="0">' +
         '<span class="bill-ico">' + (b.kind === "local" ? ICON.phone : ICON.users) + "</span>" +
-        '<span class="bill-txt"><b>' + esc(billName(b)) + "</b><small>" + sub + " · " + expiresIn(b) + "</small></span>" +
-        '<button class="icon-btn" data-pick="rm:' + esc(b.id) + '" aria-label="Remove">' + ICON.trash + "</button></div>";
+        '<span class="bill-txt"><b>' + esc(billName(b)) + "</b><small>" + sub + (ends ? " · " + ends : "") + "</small></span>" +
+        (st ? '<span class="bill-stand ' + esc(st.k) + '"><b>' + esc(st.amt || "") + "</b><small>" + esc(st.note) + "</small></span>" : "") + "</div>";
     }).join("");
+  }
+  function swipeBills(box, del) {
+    box.querySelectorAll(".bill-row:not(.vv-swiped)").forEach((row) => {
+      row.classList.add("vv-swiped");
+      const at = row.nextSibling, parent = row.parentNode;
+      parent.insertBefore(VV.swipe(row, "Delete", () => del(row.dataset.pick)), at);
+    });
   }
   function renderHome() {
     const rows = billRows(null);
     setHTML($("#homeList"), rows ? '<div class="subhead">Your bills</div>' + rows : "");
-    // Pay links: your Monzo / Revolut, kept on this phone for every bill
+    swipeBills($("#homeList"), removeBill);
     const sp = savedPay(), apps = Object.keys(sp).map((k) => PAY_APPS[k].name + " @" + sp[k]).join(" · ");
     setHTML($("#homePay"), '<div class="subhead">Pay links</div><div class="bill-row" data-pay role="button" tabindex="0">' +
       '<span class="bill-ico">' + ICON.card + '</span><span class="bill-txt"><b>' + (apps ? esc(apps) : "Add your pay links") + "</b><small>" +
       (apps ? "Added to every bill you're on" : "Friends who owe you pay in one tap") + "</small></span></div>");
   }
-  // £ $ € ¥ for a small dropdown, the one in use picked
   function curOptions(on) {
     return Object.keys(CURRENCIES).map((c) => '<option value="' + c + '"' + (c === on ? " selected" : "") + ">" + c + "</option>").join("");
   }
 
   async function openBills() {
     const cur = currentId(), rows = billRows(cur);
-    const pick = await sheet({
+    const shown = sheet({
       title: "Your bills", body: rows || '<p class="empty">No bills yet.</p>',
-      buttons: [{ label: "Close", value: null }, { label: "Join bill", value: "join" }, { label: "New bill", value: "new", kind: "primary", icon: ICON.plus }],
+      buttons: [{ label: "Join bill", value: "join" }, { label: "New bill", value: "new", kind: "primary", icon: ICON.plus }],
     });
+    swipeBills($("#mBody"), (id) => closeSheet && closeSheet("rm:" + id));
+    const pick = await shown;
     if (pick === "new") return newBill();
     if (pick === "join") return joinBill();
     if (pick && pick.startsWith("rm:")) return removeBill(pick.slice(3));
@@ -632,43 +599,38 @@
     if (wasOpen) { localId = null; goHome(); } else render();
   }
 
-  // The admin deleted it, it expired, or the link was wrong: drop it from this phone too.
   function billGone(id, expired) {
     const e = bills().find((b) => b.id === id);
     if (billId === id) leaveShared();
     dropBill(id);
     const name = e && e.name ? "“" + billName(e) + "”" : "That bill";
-    toast(expired ? name + " expired and was deleted" : e && e.name ? name + " was settled and deleted" : "That bill no longer exists");
+    toast(expired ? name + " expired and was deleted" : e && e.name ? name + " was deleted" : "That bill no longer exists");
     if (expired) backend().then((be) => be.purgeExpired(id)).catch(() => {});
     goHome();
   }
-  // Is this shared bill still there? "gone", "expired" or "ok" (or "unknown" when offline).
   async function billStatus(be, id) {
     try {
       const meta = await be.meta(id);
       if (!meta) return "gone";
-      return meta.expires && meta.expires < Date.now() ? "expired" : "ok";
+      return meta.expires && meta.expires < serverNow() ? "expired" : "ok";
     } catch (e) { return "unknown"; }
   }
-  // Bills only on this phone expire too.
   function pruneLocalBills() {
     bills().filter((b) => (b.kind === "local" || b.kind === "offline") && expiresAt(b) < Date.now()).forEach((b) => dropBill(b.id));
   }
-  // Bills deleted while this phone wasn't looking are tidied away on launch.
   async function pruneGoneBills() {
+    const list = bills().filter((x) => x.kind === "shared" && x.id !== billId);
+    if (!list.length) return;
     let be;
     try { be = await backend(); } catch (e) { return; }
-    for (const b of bills().filter((x) => x.kind === "shared" && x.id !== billId)) {
+    await Promise.all(list.map(async (b) => {
       const st = await billStatus(be, b.id);
       if (st === "expired") await be.purgeExpired(b.id).catch(() => {});
       if (st === "gone" || st === "expired") dropBill(b.id);
-    }
+    }));
     if (home) render();
   }
 
-  // Get paid, on the home screen: your Monzo.me / Revolut.me usernames, kept on this phone (no account, nothing sent
-  // anywhere) and filled in on every bill where this phone is you, once per bill, never over one already there (so
-  // taking them off one bill keeps them off it). Saving your own on a bill saves them here too.
   const SAVED_PAY = "splitter-pay", PAY_FILLED = "splitter-payfill:", PHONE = "@phone";   // PHONE: "this phone", not a person
   function savedPay() {
     let v = {}; try { v = JSON.parse(lsGet(SAVED_PAY)) || {}; } catch (e) {}
@@ -684,9 +646,9 @@
     const id = currentId(), me = myself(), saved = savedPay();
     if (!loaded || isOffline() || !id || !me || !state.people[me] || !Object.keys(saved).length) return;
     let done = {}; try { done = JSON.parse(lsGet(PAY_FILLED + id)) || {}; } catch (e) {}
-    const p = {}, mine = state.people[me];
-    Object.keys(saved).forEach((k) => {
-      if (done[k]) return;
+    const p = {}, mine = state.people[me], fresh = Object.keys(saved).filter((k) => !done[k]);
+    if (!fresh.length) return;   // the usual case, on every redraw: nothing to look at, nothing to save
+    fresh.forEach((k) => {
       done[k] = true;   // looked at once: from now on what's on this bill is the bill's
       if (!mine[k]) p["people/" + me + "/" + k] = saved[k];
     });
@@ -694,7 +656,6 @@
     if (Object.keys(p).length) write(p);
   }
 
-  // Which app to set up: Monzo or Revolut (either or both).
   async function editPayLinks(pid) {
     if (!pid) return;
     const phone = pid === PHONE, self = phone || pid === myself(), p = phone ? savedPay() : state.people[pid] || {};
@@ -708,16 +669,12 @@
     if (kind) return editPay(pid, kind);
   }
 
-  // A pay button: pay now in the app, or copy the link to send to someone else who's paying for you.
-  // Both run straight from the tap in the sheet (phones only open a page or copy from a tap).
-  // Paid back: what someone owes another, once it's been paid. Either of them, or the admin, ticks it.
   function paidBack(t) { return ((state.paidback || {})[t.from] || {})[t.to] || 0; }
   function isPaid(t) { return !!state.meta.locked && paidBack(t) >= t.amt; }
   function canTick(t) { return !!state.meta.locked && (canAdmin() || [t.from, t.to].includes(myself())); }
   function setPaid(from, to, cents) {
     return write({ ["paidback/" + from + "/" + to]: cents || null }, "Only " + personName(from) + ", " + personName(to) + " or the admin can change this.");
   }
-  // After Pay directly, coming back to Splitter asks whether it went through.
   let payAsk = null;
   document.addEventListener("visibilitychange", () => {
     if (document.hidden || !payAsk) return;
@@ -731,7 +688,6 @@
       if (yes) setPaid(t.from, t.to, t.amt).then((ok) => ok !== false && toast("Marked as paid", () => setPaid(t.from, t.to, 0)));
     }, 400);
   });
-  // When the admin locks the bill, a guest is told once (here, or the next time they open it) what they pay.
   const READY = "splitter-ready:";   // + bill id: this phone has been told it's locked
   function readyNotice(id) {
     if (!guestTabs() || !last || id !== billId) return;
@@ -770,7 +726,6 @@
   }
 
   const DELETE = {};   // the sheet's Delete button (can't be confused with anything typed)
-  // Set a person's Monzo.me or Revolut.me username: admins for anyone, everyone else for themselves.
   async function editPay(pid, kind, typed) {
     if (!pid) return;
     const app = PAY_APPS[kind], host = app.host, name = app.name;
@@ -778,9 +733,8 @@
     const raw = await sheet({
       title: self ? "Your " + name : name + " for " + personName(pid),
       text: self
-        ? "Safest way: in the " + name + " app, find the option to share your " + host + " link, copy it, and paste it here. " +
-          "Anyone who owes you then gets a button to pay you with the amount filled in. Leave it empty to remove it."
-        : "Their " + host + " username, or paste their " + host + " link. Anyone who owes them gets a button to pay with the amount filled in. Leave it empty to remove it.",
+        ? "Your " + host + " link, from the " + name + " app."
+        : "Their " + host + " username or link.",
       input: { placeholder: self ? "Paste your " + host + " link" : "e.g. vittorio or " + host + "/vittorio", value: typed != null ? typed : cur, max: 80 },
       buttons: [{ label: "Cancel", value: null }].concat(cur ? [{ label: "Delete", value: DELETE, kind: "danger" }] : [],
         [{ label: "Save", value: true, kind: "primary" }]),
@@ -797,7 +751,6 @@
     const user = raw.trim().replace(/^https?:\/\//i, "").replace(hostRe, "").replace(/^@/, "").split(/[/?#]/)[0];
     if (user && !MONZO.test(user)) return info("That doesn't look like a " + name + " username", "Use just the name from the " + host + " link, e.g. " + host + "/vittorio → vittorio.");
     const pasted = new RegExp(host.replace(".", "\\.") + "/", "i").test(raw);   // a link copied from the app can't contain a typo
-    // Your own link opens your own app, which can't pay yourself, so for you the check is a careful look.
     if (user && user !== cur && self && !pasted) {
       const ok = await sheet({
         title: "Is this exactly right?", text: "Compare it letter by letter with your " + host + " link in the " + name + " app. " +
@@ -807,7 +760,6 @@
       });
       if (ok !== true) return editPay(pid, kind, raw);
     }
-    // Someone else's: the link shows the account holder's name and photo, so check it there.
     if (user && user !== cur && !self) {
       const url = "https://" + host + "/" + encodeURIComponent(user);
       const ok = await sheet({
@@ -829,36 +781,15 @@
     toast(name + (user ? " saved" : " removed"));
   }
 
-  // ---------- scan mode ----------
-  // Every new bill works one way: the admin scans the receipt and adds anything it missed, and everyone claims what
-  // they had. Bills from before that keep the way they were made ("manual": everyone added their own items).
   function scanMode() { return state.meta.mode === "scan" || !modeChosen(); }
-  // Older bills have no mode saved: if they already have items (or are locked), they're manual.
   function modeChosen() { return !!state.meta.mode || Object.keys(state.items).length > 0 || !!state.meta.locked; }
-  // Units of an item claimed so far, counting only people still on the bill.
   function claimedOf(it) { return claimsOf(it).reduce((t, g) => t + g.n, 0); }
   function canClaim() { return !state.meta.locked && (billId ? !!meId() : true); }
-  // A single item (one burrata, one bottle) that more than one person claims is shared, not claimed too many times:
-  // everyone on any of its claims, and anyone they shared theirs with, pays an equal part. Each phone only ever
-  // writes its own claim, so tapping someone else's single item joins it without touching theirs.
-  // Each claim with the people sharing it: the claimer, whoever they ticked, and whoever joined it themselves (a tap on
-  // an item that's all claimed: "Which one did you share?"). [{c: claimer, n, who: [...]}]
-  // "All N" pools it: once anyone says they all shared equally (in: "all"), every claim on the item is one share, split
-  // equally by everyone on it.
   const POOL = "all";
   function pooled(it) {
     const u = it.units || {};
     return Object.keys(u).some((x) => state.people[x] && !(u[x].n > 0) && u[x].in === POOL);
   }
-  // The shares of an item: [{c: whose claim, key: what someone joining it writes, n: units, who: [...]}].
-  // - Someone who joined a claim ("Which one did you share?": in = the claimer) shares ONE of that claimer's units; any
-  //   more the claimer has are the claimer's own. So the claimer tapping again (one more for me) doesn't change what
-  //   the others pay.
-  // - If the claimer takes themselves off, the people who joined keep that unit between them: nobody is taken off an
-  //   item by someone else leaving it.
-  // - Pooled ("All N", or the admin's Everyone on a bigger item: in = "all"): the whole item, shared equally by
-  //   everyone on it, whoever of them leaves.
-  // - Bills from before: a claim's `with` shares all of its units with the people ticked.
   function claimsOf(it) {
     const u = it.units || {}, on = (x) => !!state.people[x];
     const claimers = Object.keys(u).filter((c) => on(c) && u[c].n > 0);
@@ -888,13 +819,7 @@
     return out;
   }
   const single = (it) => qty(it.qty) === 1;
-  // A single item shared by several people is split by shares: 1 each, unless someone claims more (press and hold the
-  // box): Audrey paying for her and Jack, who isn't on the app, takes 2 of the donation, so she pays 2/10 of it.
-  // A claim's n is its shares here (on a bigger item, n is how many of it).
   function shareOf(it, x) { const u = (it.units || {})[x]; return u && u.n > 0 ? u.n : 1; }
-  // How much of an item someone is paying for, as [numerator, denominator]: a single item shared three ways is 1/3,
-  // and of a bigger one, each claim they're on counts its units over the people sharing it (1 of 2 pizzas, shared
-  // with one other: 1/2).
   function portionOf(it, pid) {
     const u = it.units || {}, gcd = (a, b) => (b ? gcd(b, a % b) : a);
     if (single(it)) {   // by shares, not reduced: 2 of 10 says 2/10
@@ -909,8 +834,6 @@
     });
     return [num, den];
   }
-  // An item's bar, as the total's (.d-split, .d-names): a slice per person sized by w, yours in lime, each with their
-  // part and amount; a slice with no id is what's still unclaimed. Labels skip slices too thin to hold them.
   function allocBar(parts, youMe = true) {
     const whole = parts.reduce((t, p) => t + p.w, 0);
     if (!whole) return "";
@@ -920,9 +843,8 @@
       '<div class="d-names">' + parts.map((p) => '<span class="' + cls(p) + '" style="' + w(p) + '">' + (p.w / whole >= 0.13 ?
         (!p.id ? "Unclaimed" : cls(p) === "me" && youMe ? "You" : esc(personName(p.id))) + (p.part ? " " + p.part : "") + "<b>" + money(p.c) + "</b>" : "") + "</span>").join("") + "</div>";
   }
-  // Who's paying what of an item right now, for its bar: each person's part and amount, and what's left unclaimed.
   function itemSplit(it) {
-    const unit = Math.round(price(it.price) * 100), q = qty(it.qty), out = [], me = myself();
+    const unit = unitC(it), q = qty(it.qty), out = [], me = myself();
     const youFirst = (ids) => ids.filter((x) => x === me).concat(ids.filter((x) => x !== me));   // as in the shares sheet
     if (single(it)) {
       const who = youFirst(sharersOf(it)), wt = Object.fromEntries(who.map((x) => [x, shareOf(it, x)])), of = who.reduce((t, x) => t + wt[x], 0);
@@ -948,11 +870,6 @@
     return num < den ? num + "/" + den : (num / den).toFixed(1).replace(/\.0$/, "");
   }
 
-  // An item of several (the admin typed ×3, or one from before this) as that many rows of one, for its Confirm: the
-  // first is the item itself, the others new ones right under it. Whoever had some keeps them, a row each: a claim
-  // of 2 is two rows, whoever joined a claim shares its first row with the claimer, a claim shared with others (bills
-  // from before) has them on each of its rows, and a pooled item has everyone on every row.
-  // The paths to write, or null if it's one already (or more than MAX_ROWS).
   function splitPaths(id) {
     const it = state.items[id], q = qty(it && it.qty);
     if (!it || q < 2 || q > MAX_ROWS) return null;
@@ -975,11 +892,8 @@
     }
     return p;
   }
-  // The same thing on the bill: same name and price (3 Tiramisu are three of these).
   const sameThing = (a, b) => String(a.name || "").trim().toLowerCase() === String(b.name || "").trim().toLowerCase() && price(a.price) === price(b.price);
 
-  // Tap the box: claim one more, and after the last one available go back to none.
-  // `pid` is set when the admin taps someone else's name while editing the item.
   async function claimUnit(id, pid) {
     const fromBox = !pid;
     if (!pid) {
@@ -995,16 +909,10 @@
     const it = state.items[id];
     if (!it || !pid) return;
     const u = (it.units || {})[pid], cur = u && u.n > 0 ? u.n : 0;
-    // a guest who said "I'm done" and changes a claim isn't done any more
     const undo = billId && pid === meId() && state.done[pid] ? { ["done/" + pid]: null } : {};
     const base = "items/" + id + "/", rev = { [base + "rev"]: (it.rev || 0) + 1, ...undo };
-    // sharing someone's claim you joined: a tap leaves it
     if (!cur && u && u.in) { splitOpen.delete(id); return write({ ...rev, [base + "units/" + pid]: null }); }
-    const tickedBy = () => Object.keys(it.units || {}).filter((c) => c !== pid && ((it.units[c].with || {})[pid])).map(personName);
-    if (!cur && single(it) && portionOf(it, pid)[0])
-      return toast((tickedBy().join(" and ") || "Someone") + " shared this with you: only they can take you off it");
-    // Someone has this one, but another just like it (the second of 3 Tiramisu) is still free: did you share theirs,
-    // or have your own?
+    if (!cur && single(it) && portionOf(it, pid)[0]) return leaveShare(id, pid, rev);
     if (fromBox && !cur && single(it) && claimedOf(it) > 0) {
       const twin = sorted(state.items).find((x) => x.id !== id && !x.draft && single(x) && sameThing(x, it) && !claimedOf(x));
       if (twin) {
@@ -1017,12 +925,10 @@
         return claimUnit(how === "own" ? twin.id : id, pid);   // with what the bill says now, and without asking again
       }
     }
-    // all of a bigger item claimed already: you shared one of them, so say whose
     if (!cur && !single(it) && claimedOf(it) >= qty(it.qty)) {
-      if (portionOf(it, pid)[0]) return toast((tickedBy().join(" and ") || "Someone") + " shared this with you: only they can take you off it");
+      if (portionOf(it, pid)[0]) return leaveShare(id, pid, rev);
       const groups = claimsOf(it).filter((g, i, all) => all.findIndex((x) => x.key === g.key) === i);   // a claimer's shared one, not their others
       const label = (g) => { const names = g.who.map(personName); return names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : names[0]; };
-      // or all of them: everyone on the item, and you, share the lot equally
       const everyone = sharersOf(it).length + 1;
       const c = pooled(it) ? POOL : groups.length === 1 ? groups[0].key : await sheet({
         title: pid === myself() ? "Which one did you share?" : "Which one did " + personName(pid) + " share?",
@@ -1038,7 +944,6 @@
     if (!cur && !next) return toast("Someone has already claimed this");
     const p = { ...rev };
     if (next && !cur && fromBox && isOffline() && !sharersOf(it).length) {
-      // No signal: nobody can see who else is claiming, so say who it was shared with now (see planReply)
       const w = await whoHad(it, pid);
       if (!w) return;
       p[base + "units/" + pid] = Object.keys(w).length ? { n: next, with: w } : { n: next };
@@ -1046,8 +951,15 @@
     else { p[base + "units/" + pid] = null; splitOpen.delete(id); }
     write(p, "Someone claimed this at the same moment. Check what's left and tap again");
   }
-  // "Who had the Garlic naan?" on an offline copy: Just me, or the people it was shared with: {} or {person: true}, or
-  // null if the sheet was closed.
+  async function leaveShare(id, pid, rev) {
+    const it = state.items[id], by = Object.keys(it.units || {}).filter((c) => c !== pid && (it.units[c].with || {})[pid]);
+    if (!by.length) return;
+    const who = by.map(personName).join(" and "), name = String(it.name || "").trim() || "this";
+    if (!(await ask("Take yourself off " + name + "?", who + " shared it with you.", "Take me off"))) return;
+    const p = Object.assign({}, rev);
+    by.forEach((c) => { p["items/" + id + "/units/" + c + "/with/" + pid] = null; });
+    return write(p);
+  }
   async function whoHad(it, me) {
     const name = String(it.name || "").trim() || "item", chosen = new Set();
     const chips = sorted(state.people).filter((x) => x.id !== me).map((x) =>
@@ -1070,8 +982,6 @@
     return v === "me" ? {} : v === "shared" ? Object.fromEntries([...chosen].map((x) => [x, true])) : null;
   }
 
-  // Press and hold the box (or, for the admin, a name under the item they're editing): how many shares of it are
-  // yours (theirs). 0 takes you off it.
   async function claimShares(id, pid) {
     const self = !pid;
     if (self) {
@@ -1083,9 +993,7 @@
     if (!it || !pid || !canClaim()) return;
     if (!single(it)) return toast("Tap the box once for each one you had");
     const on = sharersOf(it).includes(pid), now = on ? shareOf(it, pid) : 0;
-    const name = String(it.name || "").trim() || "this", cost = price(it.price) * qty(it.qty) * 100;
-    // what the number comes to, as it's typed: the hero's bar for this item, a slice per person (theirs in lime),
-    // each with their part (2/3) and what it costs
+    const name = String(it.name || "").trim() || "this", cost = itemC(it);
     const others = sharersOf(it).filter((x) => x !== pid).map((x) => ({ id: x, n: shareOf(it, x) }));
     const preview = (t) => {
       const n = /^[0-9]{1,2}$/.test(String(t).trim()) ? Number(String(t).trim()) : null;
@@ -1120,7 +1028,6 @@
       : (self ? "You're" : personName(pid) + " is") + " off " + what);
   }
 
-  // ---------- reading a receipt photo ----------
   const RECEIPT_PROMPT = [
     "This is a photo of a restaurant, pub or bar receipt. Read it and return what was bought.",
     "items: every purchased line, in the order printed. name: as printed, tidied into normal capitalisation.",
@@ -1159,9 +1066,6 @@
         return async ({ photo, lighter }) => {
           let lastErr, send = photo, time = 30000;
           for (const model of models) {
-            // A busy model can take ages to answer, and a photo can take ages to send on a weak signal: each try gets a
-            // limited time, and is stopped (two photos going at once slow each other down) before the next one, which
-            // sends a lighter photo and has longer.
             const stop = new AbortController();
             let timer;
             try {
@@ -1184,8 +1088,6 @@
   }
   const SLOW = "it took too long";
   const photoError = (text) => Object.assign(new Error(text), { photo: true });   // the photo's fault, not the connection's
-  // Phone photos are huge; 2000px on the long side is plenty to read a receipt, and 1600px usually is (for a weak
-  // signal). Returns what to send: { photo, lighter }, each { data (base64), mimeType }.
   async function shrinkPhoto(file) {
     let bytes;
     try { bytes = await file.arrayBuffer(); }   // a photo that's only in the cloud, say, can fail here
@@ -1209,7 +1111,6 @@
       return { photo: jpeg(2000, 0.75), lighter: jpeg(1600, 0.65) };
     } finally { URL.revokeObjectURL(url); }
   }
-  // Many phones save photos as HEIC, which Chrome can't open but Gemini can: those are sent as they are.
   function rawPhoto(bytes) {
     const b = new Uint8Array(bytes), head = String.fromCharCode(...b.subarray(4, 12));
     if (!/^ftyp(hei[cxms]|hev[cxms]|mif1|msf1)$/.test(head)) throw photoError("That file isn't a photo the app can open. Take a screenshot of it, then scan that.");
@@ -1219,9 +1120,7 @@
     return { data: btoa(s), mimeType: "image/heic" };
   }
   const cents = (c) => amt(c);
-  // Every item is one of something, on its own row: more than this many of one thing stays a single line of them.
   const MAX_ROWS = 40;
-  // A line's total split into n prices, to the penny, the odd pennies on the first ones (1000 in 3: 334, 333, 333).
   function unitPrices(c, n) {
     const u = wholeOnly() ? 100 : 1; c = Math.round(c / u);
     const each = Math.floor(c / n), odd = c - each * n; return Array.from({ length: n }, (_, i) => (each + (i < odd ? 1 : 0)) * u);
@@ -1243,17 +1142,15 @@
     }
     catch (err) {
       if (cancelled) return;
-      // App Check refused this browser (a private window, a browser inside another app): trying again here won't help.
       if (/app ?check|\[401\b/i.test(String(err && err.message || err))) {
         return info("This browser was refused", "Google's check that it's really Splitter asking didn't accept this browser. Open Splitter in Safari or Chrome, not in a private window or inside another app, and scan again there.");
       }
       if (err && err.photo) return info("Couldn't open the photo", err.message);
       if (err && err.message === SLOW) return info("It took too long", "The signal may be too weak to send the photo. Try again with a better one, or on Wi-Fi.");
-      return info("Couldn't read the receipt", "Check you're online and try again. (" + String(err && err.message || err).slice(0, 160) + ")");
+      note("scan failed: " + String(err && err.message || err).slice(0, 160));
+      return info("Couldn't read the receipt", "Check you're online and try again.");
     }
     if (cancelled) return;
-    // Each line becomes an item, and a line of several (3 Tiramisu) becomes that many rows, one each: so whoever shared
-    // one of them taps that one. Its price is split to the penny ("3 for £10": £3.34, £3.33, £3.33).
     const lines = (Array.isArray(data && data.items) ? data.items : []).map((x) => {
       const name = String(x && x.name || "").replace(/\s+/g, " ").trim().slice(0, 60) || "Item";
       const q = Math.max(1, Math.min(999, Math.round(Number(x && x.qty) || 1)));
@@ -1282,12 +1179,10 @@
       if (!how) return;
     }
     const sub = found.reduce((t, x) => t + (x.ns ? 0 : x.c), 0);   // what the service charge is a percentage of
-    let pct = Number(data.servicePercent) || 0;
+    let pct = Math.round((Number(data.servicePercent) || 0) * 100) / 100;   // the database keeps two decimals
     const svc = Math.round((Number(data.service) || 0) * 100);
     if (!(pct > 0 && pct < 100) && svc > 0 && sub > 0) pct = Math.round((svc / sub) * 10000) / 100;
     if (!(pct > 0 && pct < 100)) pct = 0;
-    // A deposit comes off what's left to pay, not off the bill: the bill's total is both, and the deposit is a payment
-    // by whoever paid it. Some receipts print the total before taking it off, so whichever fits the items is used.
     const discount = Math.round((Number(data.discount) || 0) * 100), deposit = Math.round(Math.abs(Number(data.deposit) || 0) * 100);
     let total = Math.round((Number(data.total) || 0) * 100);
     const printed = total, expected = found.reduce((t, x) => t + (x.qty ? x.c : Math.round(num(x.price) * 100)), 0) + (svc || Math.round(sub * pct / 100)) - discount;
@@ -1321,7 +1216,7 @@
     if (discount > 0) text += "\n\nThe receipt also has " + money(discount) + " off the whole bill, which isn't included. Lower some prices to match.";
     const people = sorted(state.people);
     const owed = deposit > 0 && deposit < 1e9 && !Object.values(state.payments).some((pm) => Math.round(num(pm.amount) * 100) === deposit);
-    if (owed && !people.length) text += "\n\nA deposit of " + money(deposit) + " was already paid. Add it under Payments, by whoever paid it.";
+    if (owed && !people.length) text += "\n\nA deposit of " + money(deposit) + " was already paid. Add it under Paid, by whoever paid it.";
     await info("Check it against the receipt", text);
     if (!owed || !people.length) return;
     const who = await sheet({
@@ -1335,13 +1230,8 @@
 
   function newBill() {
     switchTo(createLocalBill());
-    toast("New bill started");
   }
 
-  // ---------- Firebase ----------
-  // Each device signs in anonymously so the database rules can tell people apart:
-  // owners/<bill>/<uid> marks a device as admin (it can edit everything);
-  // everyone else can only add items and edit/delete the ones they created.
   let backendP = null;
   function backend() {
     if (!backendP) {
@@ -1349,16 +1239,17 @@
                               import(SDK + "firebase-app-check.js")])
         .then(async ([A, D, U, C]) => {
           const app = A.initializeApp(window.FIREBASE_CONFIG);
-          // App Check: proves requests come from this website, so scripts elsewhere get refused once it's enforced.
           if (window.APP_CHECK_SITE_KEY) {
             C.initializeAppCheck(app, { provider: new C.ReCaptchaEnterpriseProvider(window.APP_CHECK_SITE_KEY), isTokenAutoRefreshEnabled: true });
           }
           const db = D.getDatabase(app), auth = U.getAuth(app);
+          const skewKnown = new Promise((ok) => D.onValue(D.ref(db, ".info/serverTimeOffset"), (s) => { clockSkew = Number(s.val()) || 0; ok(); }));
           await auth.authStateReady();
           if (!auth.currentUser) await U.signInAnonymously(auth);
           const me = auth.currentUser.uid;
           lsSet(LAST_UID, me);   // so a bill scanned with no signal knows which name was this phone's
-          const failed = (e) => toast(/permission/i.test(e.message) ? "Only the bill's admin can change that" : "Not saved: " + e.message);
+          const failed = (e) => { note("write refused: " + e.message); toast(!/permission/i.test(e.message) ? "Not saved. Are you online?" : state.meta.locked ? "The bill has just been locked"
+            : state.meta.expires && state.meta.expires < serverNow() ? "This bill has expired" : "Only the bill's admin can change that"); };
           return {
             uid: me, app,
             open(id, onData, onStatus) {
@@ -1368,28 +1259,33 @@
                 D.onValue(D.ref(db, ".info/connected"), (s) => onStatus(!!s.val())),
               ];
               return {
-                write: (p, deniedMsg) => D.update(r, p).then(() => true, (e) => { deniedMsg && /permission/i.test(e.message) ? toast(deniedMsg) : failed(e); return false; }),
-                quiet: (p) => D.update(r, p).then(() => true, () => false),   // nice to have: no toast if it's refused
+                write: (p, deniedMsg) => track(D.update(r, p)).then(() => true, (e) => { deniedMsg && /permission/i.test(e.message) ? toast(deniedMsg) : failed(e); return false; }),
+                quiet: (p) => track(D.update(r, p)).then(() => true, () => false),   // nice to have: no toast if it's refused
                 close: () => offs.forEach((off) => off()),
               };
             },
-            // Creates the bill with this device as admin. Each path is checked by its own rule.
-            // A short join code is claimed with the bill; if it's already taken the whole write is refused, so try another.
             async create(id, key, bill, mePerson, firstCode) {
+              await Promise.race([skewKnown, new Promise((ok) => setTimeout(ok, 3000))]);   // the expiry is set by the service's clock
               for (let attempt = 0; ; attempt++) {
                 const code = attempt === 0 && firstCode ? firstCode : newCode();
                 try { await this.createWith(id, key, bill, mePerson, code); return code; }
-                catch (e) { if (attempt >= 4 || !/permission/i.test(e.message)) throw e; }
+                catch (e) {
+                  if (attempt >= 4 || !/permission/i.test(e.message) || !(await this.lookup(code).catch(() => null))) throw e;
+                }
               }
             },
             createWith(id, key, bill, mePerson, code) {
               const p = {
                 ["secrets/" + id]: key, ["owners/" + id + "/" + me]: key, ["codes/" + code]: id,
-                ["bills/" + id + "/meta"]: Object.assign({}, bill.meta, { code, expires: Date.now() + LIFETIME }),
+                ["bills/" + id + "/meta"]: Object.assign({}, bill.meta, { code, expires: serverNow() + LIFETIME }),
               };
               if (Object.keys(bill.people).length) p["bills/" + id + "/people"] = bill.people;
               if (Object.keys(bill.payments).length) p["bills/" + id + "/payments"] = bill.payments;
-              Object.keys(bill.items).forEach((iid) => { p["bills/" + id + "/items/" + iid] = Object.assign({}, bill.items[iid], { createdBy: me }); });
+              Object.keys(bill.items).forEach((iid) => {
+                const it = bill.items[iid], units = {};
+                Object.keys(it.units || {}).forEach((k) => { const u = slimUnit(it.units[k]); if (u) units[k] = u; });
+                p["bills/" + id + "/items/" + iid] = Object.assign({}, it, { units, createdBy: me });
+              });
               if (mePerson) { p["bills/" + id + "/claims/" + mePerson] = me; p["bills/" + id + "/devices/" + me] = mePerson; }
               return D.update(D.ref(db), p);
             },
@@ -1397,8 +1293,6 @@
             lookup: (code) => D.get(D.ref(db, "codes/" + code)).then((s) => s.val()),
             claim: (id, key) => D.set(D.ref(db, "owners/" + id + "/" + me), key),
             adminKey: (id) => D.get(D.ref(db, "owners/" + id + "/" + me)).then((s) => s.val()),
-            // Everything about a bill goes in one write, so it's either all deleted or none of it.
-            // Admins can do this any time; anyone can once the bill has expired.
             async deleteBill(id) {
               const meta = (await D.get(D.ref(db, "bills/" + id + "/meta"))).val() || {};
               const p = { ["bills/" + id]: null, ["owners/" + id]: null, ["secrets/" + id]: null };
@@ -1414,9 +1308,10 @@
   }
 
   async function openShared(id, opts = {}) {
+    const seq = ++openSeq;
     const be = await backend();
+    if (seq !== openSeq && !opts.create) return;
     authUid = be.uid;
-    // A new bill has to be saved before we can listen to it: the rules only show a bill that has an expiry.
     let code = null;
     if (opts.create) {
       const key = uid(24);
@@ -1439,39 +1334,49 @@
       if (opts.key) be.claim(id, opts.key).then(() => { toast("You're now an admin of this bill"); check(); }, () => { toast("That admin link isn't valid"); check(); });
       else check();
     }
-    remote = be.open(id, async (v, err) => {
+    if (remote) remote.close();
+    let tries = 0;
+    const listen = () => be.open(id, async (v, err) => {
+      if (seq !== openSeq) return;
       if (err) {
         const st = await billStatus(be, id);
+        if (seq !== openSeq) return;
         if (st === "gone" || st === "expired") return billGone(id, st === "expired");
-        return toast("Can't read bill: " + err.message);
+        online = false; renderBar();
+        setTimeout(() => { if (seq === openSeq && remote) { remote.close(); remote = listen(); } }, Math.min(30000, 2000 * 2 ** tries++));
+        return;
       }
+      tries = 0;
       if (v === null) return billGone(id);
-      if (v.meta && v.meta.expires && v.meta.expires < Date.now()) return billGone(id, true);
-      state = normalize(v); loaded = true; render();
+      if (v.meta && v.meta.expires && v.meta.expires < serverNow()) return billGone(id, true);
+      state = normalize(v); loaded = true;
+      Object.keys(typed).forEach((p) => setPath(state, p.split("/"), typed[p]));   // typed here, not sent yet
+      render();
       readyNotice(id);
       if (lsGet(OFFLINE_PREFIX + id)) reconcile(id);   // claimed on an offline copy: add what the admin didn't scan
-    }, (s) => { online = s; renderBar(); });
+    }, (s) => { if (seq === openSeq) { online = s; renderBar(); } });
+    remote = listen();
     render();
   }
 
   function leaveShared() {
+    flushTyped();
+    openSeq++;
     if (remote) remote.close();
     remote = null; billId = null; loaded = true; isAdmin = true; adminKey = null;
     if (authUid === OFFLINE_UID) authUid = null;
     history.replaceState(null, "", location.pathname + location.search);
   }
 
-  // bill links always point at the public Splitter, wherever this copy is open
   function shareUrl(withKey) { return window.SPLITTER_URL + "#b=" + billId + (withKey ? "&k=" + adminKey : ""); }
 
   async function shareLink() {
     if (!window.FIREBASE_CONFIG) return info("Sharing isn't set up", "Add your Firebase settings to firebase-config.js (see README).");
     if (!billId) {
-      // Friends join a bill that's ready: everyone at the table confirmed.
       if (!state.meta.peopleLocked) return info("Confirm the people first", "Add everyone at the table under People, then tap Confirm. After that you can share the bill.");
       if (!String(state.meta.name || "").trim()) {
         const name = await sheet({
-          title: "Name this bill", text: "It's how everyone finds it in their list of bills.",
+          title: "Name this bill", text: "",
           input: { placeholder: "e.g. Friday at Dishoom", max: 60 },
           buttons: [{ label: "Cancel", value: null }, { label: "Continue", value: true, kind: "primary" }],
         });
@@ -1491,11 +1396,16 @@
       const others = people.filter((p) => p.id !== me).map((p) => String(p.name).trim());
       const list = others.length > 1 ? others.slice(0, -1).join(", ") + " and " + others[others.length - 1] : others[0];
       if (!(await ask("Share with " + list + "?", "Only you can add people, so check everyone is listed. The bill deletes itself 3 days after sharing.", "Share bill"))) return;
+      if (creating) return;   // a second tap while the first share is still being made
       const id = uid(20), draft = localId;
       const copy = JSON.parse(JSON.stringify(state));
       delete copy.meta.me;   // on a shared bill, who you are is the phone's claim
+      creating = true;
       try { await openShared(id, { create: copy, me }); }
-      catch (e) { return info("Couldn't connect", "The sharing service isn't reachable. Are you online?"); }
+      catch (e) {
+        return /permission/i.test(e.message) ? info("Couldn't share this bill", "The sharing service refused it. Check this phone's date and time are right, then try again.")
+          : info("Couldn't connect", "The sharing service isn't reachable. Are you online?");
+      } finally { creating = false; }
       if (remote) remote.quiet({ "meta/admin": me });   // so guests can see who the admin is ("Waiting for Jack to finish the bill")
       if (draft) dropBill(draft);   // the draft now lives on as the shared bill
     }
@@ -1512,7 +1422,7 @@
     const buttons = [{ label: "Copy link", value: true, run: () => copyLink(url), stay: true }];
     if (navigator.share) buttons.push({ label: "Share…", value: true, kind: "primary", icon: ICON.share, run: () => navigator.share({ title: "Splitter.ino", text, url }).catch(() => {}) });
     else buttons.push({ label: "Done", value: true, kind: "primary" });
-    const v = await sheet({ title: "Invite friends", text: "Send the link, or have them tap Join bill and enter the code.", body, link: url, buttons });
+    const v = await sheet({ title: "Invite friends", text: "", body, link: url, buttons });
     if (v === "@offline") offlineSheet();
     if (v === "@admin") adminLinkSheet();
     return v;
@@ -1528,7 +1438,6 @@
     });
     if (raw === null) return;
     if (raw === "@scan") return scanBill();
-    // a pasted bill link (an admin link too): the home-screen app can't open links, so this is how it gets them
     const link = String(raw).match(/#b=([a-z0-9]{16,32})(?:&k=([a-z0-9]{16,}))?/i);
     if (link && window.FIREBASE_CONFIG) {
       const id = link[1].toLowerCase();
@@ -1546,19 +1455,11 @@
     switchTo(id);
   }
 
-  // ---------- no signal: the bill by QR code ----------
-  // A guest with no signal scans the bill off the admin's phone (Share, Offline code: the bill as QR codes, a few in
-  // turn when it's big), claims on that copy, and shows a code back with what they claimed (I'm done), which the
-  // admin scans. Once the guest's phone has signal it joins the live bill by itself and adds whatever the admin
-  // didn't scan. The copy is a bill of kind "offline": OFFLINE_PREFIX + id holds { snap: the bill as scanned, bill:
-  // with this phone's changes }. On it this phone is OFFLINE_UID, so picking a name and claiming work as online.
   const OFFLINE_PREFIX = "splitter-offline:", OFFLINE_UID = "offline", LAST_UID = "splitter-uid", OFFLINE_TUT = "splitter-offline-tut";
   const QR_CHUNK = 600;   // characters per QR code at most: few enough for a phone to read off another phone's screen
   const isOffline = () => !!(remote && remote.offline);
   function offlineCopy(id) { try { return JSON.parse(lsGet(OFFLINE_PREFIX + id)); } catch (e) { return null; } }
 
-  // What goes in a code, and back: JSON, deflated, in base64url, in pieces "SPL1.<tag>.<k>.<n>.<piece>". The tag is
-  // "b" (a bill) or "r" (a reply) and three random characters, so the pieces of two codes never mix.
   const CODE_RE = /^SPL1\.([br][a-z0-9]{3})\.(\d{1,2})\.(\d{1,2})\.([A-Za-z0-9_-]+)$/;
   const b64 = (bytes) => {
     let s = "";
@@ -1579,7 +1480,6 @@
     const bytes = unb64(text.slice(1));
     return JSON.parse(new TextDecoder().decode(text[0] === "z" ? await through(bytes, new DecompressionStream("deflate")) : bytes));
   }
-  // QR codes on screen (VV.qrSvg), in turn when there are several, with a dot for each, while the sheet is open
   async function showCodes(box, codes) {
     const svgs = await Promise.all(codes.map((c) => VV.qrSvg(c, "L")));
     box.innerHTML = '<div class="vv-qr qr-tile"></div>' + (codes.length > 1 ? '<div class="qr-dots">' + codes.map(() => "<i></i>").join("") + "</div>" : "");
@@ -1596,7 +1496,6 @@
       draw();
     }, 900);
   }
-  // The camera (VV.qrScan) until it has every piece of a code of `kind` ("b" or "r"): what was in it, or null
   function scanCodes(title, kind) {
     const shown = sheet({
       title, body: '<div class="vv-scan-frame"><video class="vv-scan" playsinline muted autoplay></video></div><p class="scan-got" id="scanGot"></p>',
@@ -1623,7 +1522,6 @@
     return shown.then((v) => { cam.stop(); return v && typeof v === "object" ? v : null; });
   }
 
-  // a claim as it's compared and sent: {n} (with `with` on bills from before), {in}, or null
   function slimUnit(u) {
     if (!u || typeof u !== "object") return null;
     const n = Math.min(999, Math.floor(Number(u.n) || 0));
@@ -1635,7 +1533,6 @@
   }
   const sameUnit = (a, b) => JSON.stringify(slimUnit(a)) === JSON.stringify(slimUnit(b));
 
-  // The admin's side: the bill as it is now (confirmed items, who's on them, which names are taken), as codes.
   function billCode() {
     const m = state.meta, items = {}, people = {}, taken = {};
     Object.keys(state.items).forEach((id) => {
@@ -1646,7 +1543,6 @@
         it.noService ? { noService: true } : {}, Object.keys(units).length ? { units } : {});
     });
     Object.keys(state.people).forEach((id) => { people[id] = { name: state.people[id].name || "", order: state.people[id].order || 0 }; });
-    // a taken name with the start of its phone's id, so a phone that had it before going offline is still it
     Object.keys(state.claims).forEach((id) => { if (state.people[id]) taken[id] = String(state.claims[id]).slice(0, 6); });
     return {
       k: "bill", b: billId, admin: meId(), people, items, taken, done: Object.keys(state.done),
@@ -1666,13 +1562,11 @@
     if (r) takeReply(r);
   }
 
-  // The guest's side: scan the bill, and open it as an offline copy. Scanned again, the copy is the new one, with what
-  // this phone had claimed on the old one.
   async function scanBill() {
     const v = await scanCodes("Scan the bill", "b");
     if (!v) return;
     if (v.k !== "bill" || !/^[a-z0-9]{16,32}$/.test(String(v.b)) || !v.meta) return info("That isn't a bill's code", "");
-    if (!(v.meta.expires > Date.now())) return info("That bill has expired", "");
+    if (!(v.meta.expires > serverNow())) return info("That bill has expired", "");
     const id = v.b, old = offlineCopy(id);
     const bill = normalize({ meta: v.meta, people: v.people, items: v.items, done: Object.fromEntries((v.done || []).map((x) => [x, true])) });
     bill.meta.admin = SAFE_ID.test(String(v.admin || "")) ? v.admin : "";
@@ -1716,8 +1610,6 @@
     VV.swap(render);
     goLive();
   }
-  // What this phone changed on the copy for `pid`: { item: [before, now, 1 if someone else was on it before, how many
-  // other lines just like it (not changed here) they were on before] }
   function offlineChanges(saved, pid) {
     const snap = normalize(saved.snap), now = normalize(saved.bill), u = {};
     Object.keys(now.items).forEach((iid) => {
@@ -1731,7 +1623,6 @@
     });
     return u;
   }
-  // I'm done on the copy: what they claimed, as a code for the admin
   async function replySheet() {
     const me = meId(), saved = offlineCopy(billId), admin = state.meta.admin;
     if (!me || !saved) return;
@@ -1745,10 +1636,6 @@
     return shown;
   }
 
-  // Have these claims already reached the bill? All of them are there, or (the admin scanned them and some went on
-  // another item just like it) the person is done and their claims aren't what they were.
-  // A claim on another line just like it already: they're on more of those lines than they were when the copy was made
-  // (the admin scanned their code, and the line they tapped had been taken).
   function placedElsewhere(pid, u, iid) {
     const it = state.items[iid];
     if (!it || !u[iid][1] || !single(it)) return false;
@@ -1760,18 +1647,7 @@
     if (fresh && state.done[pid]) return true;   // a name nobody has picked that's done: the admin put this code's claims on it
     return ids.every((iid) => sameUnit(cur(iid), u[iid][1]) || placedElsewhere(pid, u, iid)) || (!!state.done[pid] && !ids.every((iid) => sameUnit(cur(iid), u[iid][0])));
   }
-  // The same claims for someone else (the name was taken): none of what they had before counts.
   const asFresh = (u) => Object.fromEntries(Object.keys(u).filter((iid) => u[iid][1]).map((iid) => [iid, [null, u[iid][1], u[iid][2], Infinity]]));
-  // The writes that put offline claims on the live bill for `pid`, and what couldn't go as it was. With no signal
-  // nobody can see which of several identical lines (three Garlic naan) the others picked, so those lines count as
-  // one: a single item goes
-  // - on the line where someone it was shared with has said they shared theirs with this person (Doruk's "shared with
-  //   Sahil" and Sahil's "shared with Doruk" end up on one naan, whichever each tapped);
-  // - else the line they tapped, if nobody else is on it (or they shared it knowingly: someone was on it on the copy);
-  // - else another line just like it that nobody has claimed;
-  // - else (they're all claimed) the line they tapped, shared, with a note.
-  // Of a bigger item, no more than are left. An item changed for them on the bill since the copy was made is left as
-  // the bill has it, and sharing a claim that's gone becomes a claim of their own.
   async function planReply(pid, u) {
     const paths = {}, notes = [], used = new Set();
     const label = (it) => String(it.name || "").trim() || "An item";
@@ -1804,7 +1680,6 @@
         continue;
       }
       if (pooled(it)) { put(iid, { in: POOL }); continue; }
-      // one of a bigger item, shared with someone who said they shared theirs with this person: it's theirs, joined
       const host = Object.keys(now.with || {}).find((c) => { const x = (it.units || {})[c]; return x && x.n > 0 && (x.with || {})[pid]; });
       if (host) { put(iid, { in: host }); continue; }
       const room = qty(it.qty) - (claimedOf(it) - (cur && cur.n > 0 ? cur.n : 0));
@@ -1814,7 +1689,6 @@
     }
     return { paths, notes };
   }
-  // The admin scanned a reply. A name someone else has picked on their phone since: whose items are these?
   async function takeReply(r) {
     if (!r || r.k !== "reply" || !SAFE_ID.test(String(r.p)) || !r.u || typeof r.u !== "object") return info("That isn't a reply code", "");
     if (r.b !== billId) return info("That code is for another bill", "");
@@ -1843,7 +1717,6 @@
     notes.length ? info(personName(pid) + "'s items are on the bill", notes.join("\n")) : toast(personName(pid) + "'s items are on the bill");
   }
 
-  // Back online: the copy becomes the live bill (openShared), and then reconcile() adds what was claimed on it.
   let living = false;
   async function goLive() {
     const id = billId;
@@ -1853,15 +1726,13 @@
       const be = await backend();
       const meta = await Promise.race([be.meta(id), new Promise((ok, no) => setTimeout(() => no(new Error("no signal")), 10000))]);
       if (billId !== id || !isOffline()) return;
-      if (!meta || (meta.expires && meta.expires < Date.now())) return billGone(id, !!meta);
+      if (!meta || (meta.expires && meta.expires < serverNow())) return billGone(id, !!meta);
       remote = null;
       await openShared(id).catch(() => startOffline(id));
     } catch (e) { /* no signal yet */ } finally { living = false; }
   }
   setInterval(goLive, 20000);
   addEventListener("online", () => goLive());
-  // On the live bill: say who you are (the name from the copy, if it's still free) and add what you claimed, unless
-  // the admin has scanned your code already.
   let reconciling = false;
   const notNow = new Set();   // copies whose name was taken, and "Not now" was the answer, this time the app is open
   async function reconcile(id) {
@@ -1906,7 +1777,6 @@
     } finally { reconciling = false; }
   }
 
-  // Share/copy happen straight from a tap inside the sheet, which phones require.
   function linkSheet(title, text, url) {
     const buttons = [{ label: "Copy link", value: true, run: () => copyLink(url), stay: true }];
     if (navigator.share) buttons.push({ label: "Share…", value: true, kind: "primary", icon: ICON.share, run: () => navigator.share({ title: "Splitter.ino", text: "Add what you had to the bill:", url }).catch(() => {}) });
@@ -1916,33 +1786,29 @@
   function copy(text, then) {
     VV.copy(text).then((ok) => { if (!ok) return toast("Press and hold the link to copy it"); toast("Copied"); if (then) then(); });
   }
-  // Copy link in a sheet: once it's copied the sheet closes, so "Link copied" is what you see. If it can't be copied,
-  // the sheet stays, with the link there to press and hold.
   function copyLink(url) {
     copy(url, () => { if (closeSheet) closeSheet(true); toast("Link copied"); });
   }
 
-  // ---------- maths ----------
   function num(v) {
     const n = parseFloat(String(v == null ? "" : v).replace(",", ".").replace(/[^0-9.\-]/g, ""));
     return isFinite(n) ? n : 0;
   }
   function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
-  // Quantities are whole numbers; anything else (negative, fractional) counts as 0 and is flagged at lock time.
   function qty(v) {
     const t = String(v == null ? "" : v).trim();
     return t === "" ? 1 : /^[0-9]{1,3}$/.test(t) ? parseInt(t, 10) : 0;
   }
   function price(v) { return Math.max(0, num(v)); }
+  function unitC(it) { return wholeOnly() ? Math.round(price(it.price)) * 100 : Math.round(price(it.price) * 100); }
+  function itemC(it) { return unitC(it) * qty(it.qty); }
+  function roundPay(c) { return wholeOnly() ? Math.round(c / 100) * 100 : Math.round(c); }
   function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
-  // Yen has no pennies: a ¥ bill's amounts are whole, typed, shown and split to the yen (amounts are still kept in
-  // hundredths, so ¥1200 is 120000 here, as £12 is 1200).
   function wholeOnly() { return state.meta.currency === "¥"; }
   function amt(c) { return (c / 100).toFixed(wholeOnly() ? 0 : 2); }   // an amount as it's written into a field
   function money(cents) { return (cents < 0 ? "−" : "") + state.meta.currency + (Math.abs(cents) / 100).toFixed(wholeOnly() ? 0 : 2); }
   function personName(id) { const p = state.people[id]; return p ? (String(p.name || "").trim() || "Unnamed") : "?"; }
 
-  // Round fractional cent amounts so they sum exactly to `target` (largest remainder).
   function allocate(rawById, target) {
     const out = {}; let sum = 0;
     const rems = Object.keys(rawById).map((id) => {
@@ -1952,7 +1818,6 @@
     });
     let diff = target - sum;
     rems.sort((a, b) => (diff > 0 ? b.r - a.r : a.r - b.r));
-    // diff is normally a few cents; the cap stops crafted huge numbers from freezing the page.
     for (let i = 0, steps = 0; diff !== 0 && rems.length && steps < rems.length * 2; i = (i + 1) % rems.length, steps++) {
       out[rems[i].id] += diff > 0 ? 1 : -1;
       diff += diff > 0 ? -1 : 1;
@@ -1960,9 +1825,12 @@
     return out;
   }
 
-  // An item's price split between people in whole pennies that add up to the price exactly: £3.95 two ways is £1.98 and
-  // £1.97. The odd pennies go to whoever has had fewest of them on this bill so far (`extra`), so they even out.
-  // A ¥ bill splits whole yen: the same split, done in yen, then back in hundredths.
+  function inYen(raw, target) {
+    const r = {}; Object.keys(raw).forEach((k) => { r[k] = raw[k] / 100; });
+    const out = allocate(r, Math.round(target / 100));
+    Object.keys(out).forEach((k) => { out[k] *= 100; });
+    return out;
+  }
   function inUnits(c, run) {
     if (!wholeOnly()) return run(c);
     const out = run(Math.round(c / 100));
@@ -1979,8 +1847,6 @@
     });
     return out;
   }
-  // Pennies by shares (2 of 10 gets twice what 1 of 10 does), the odd ones to the biggest remainders; equal shares
-  // are exactly splitPennies.
   function splitWeighted(c, who, wt, extra) {
     if (who.every((id) => wt[id] === 1)) return splitPennies(c, who, extra);
     return inUnits(c, (u) => weightedUnits(u, who, wt, extra));
@@ -1996,19 +1862,17 @@
   }
   function itemShare(c, n) { return n ? splitPennies(Math.round(c), Array.from({ length: n }, (_, i) => i), {}) : {}; }
 
-  // The service charge as a share of the items. Restaurants round it their own way (10% of 593.30 printed as 59.30, not
-  // 59.33), so when the bill's total is within 5p of items + service, the charge is what the bill says it is.
   function serviceRate(billC) {
     const rate = num(state.meta.service) / 100;
     if (billC === null || !(rate > 0)) return rate;
     let all = 0, served = 0;
     Object.values(state.items).forEach((it) => {
       if (it.draft) return;
-      const c = price(it.price) * qty(it.qty) * 100;
+      const c = itemC(it);
       all += c; if (!it.noService) served += c;
     });
     const d = billC - Math.round(all + served * rate);
-    return d && Math.abs(d) <= 5 && served > 0 && billC > all ? (billC - all) / served : rate;
+    return d && Math.abs(d) <= (wholeOnly() ? 500 : 5) && served > 0 && billC > all ? (billC - all) / served : rate;
   }
 
   function compute() {
@@ -2023,13 +1887,11 @@
 
     sorted(state.items).forEach((it) => {
       if (it.draft) return;   // not confirmed yet
-      const c = price(it.price) * qty(it.qty) * 100;
-      // Items marked "No service" (e.g. an optional donation) don't get the service charge on top.
+      const c = itemC(it);
       const f = it.noService ? 1 : 1 + rate, ns = !!it.noService;
       subtotal += c; total += c * f;
       if (scan) {
-        // Each claim is n units, split equally between the claimer and anyone they shared it with.
-        const unit = price(it.price) * 100, name = String(it.name || "").trim() || "Item";
+        const unit = unitC(it), name = String(it.name || "").trim() || "Item";
         if (single(it)) {
           const who = sharersOf(it).filter((id) => own(base, id));
           if (!who.length) { unassigned += unit; unassignedWithService += unit * f; unclaimed.push(name); return; }
@@ -2071,13 +1933,11 @@
       });
     });
 
-    const totalC = Math.round(total);
+    const totalC = roundPay(total);
     const subtotalC = Math.round(subtotal);
-    // Over-claimed items mean people's shares add up to more than the items; count what was claimed.
-    const assignedC = scan ? Math.round(Object.values(raw).reduce((t, v) => t + v, 0)) : Math.round(total - unassignedWithService);
-    const share = allocate(raw, assignedC);
-    // Each person's service charge: their share less their food, which is their items' pennies exactly (so their lines
-    // add up to their Food & drinks). Without service, share and food are the same and service is 0.
+    const complete = unassigned === 0 && !over.length;
+    const assignedC = complete ? totalC : roundPay(scan ? Object.values(raw).reduce((t, v) => t + v, 0) : total - unassignedWithService);
+    const share = wholeOnly() ? inYen(raw, assignedC) : allocate(raw, assignedC);
     const svc = {};
     Object.keys(raw).forEach((id) => { svc[id] = share[id] - base[id]; });
 
@@ -2091,9 +1951,6 @@
     const net = {};
     people.forEach((p) => { net[p.id] = share[p.id] - paid[p.id]; });
 
-    // Pay for me: on a locked bill, someone who owes can have someone else who owes pay their part too.
-    // A confirmed request moves the asker's amount onto their payer (following a chain: C → B → A means A pays
-    // for all three; a loop counts for nothing). net stays each person's own amount; due is what they pay.
     const due = Object.assign({}, net), payer = {}, covers = {};
     people.forEach((p) => { covers[p.id] = []; });
     if (state.meta.locked) {
@@ -2128,7 +1985,6 @@
       }
     }
 
-    // Everything assigned, the payments cover exactly what's been assigned, and the bill total (if typed) agrees.
     const balanced = totalC > 0 && unassigned === 0 && !over.length && paidTotal === assignedC && (billC === null || billC === totalC);
     return {
       people, subtotalC, serviceC: totalC - subtotalC, totalC, unassignedC: Math.round(unassignedWithService),
@@ -2136,14 +1992,9 @@
     };
   }
 
-  // ---------- rendering ----------
-  // Lists are updated in place (keyed by id) so the field someone is typing in
-  // is never replaced, even when a friend's edit arrives.
   function el(html) { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstChild; }
   function setVal(input, v) { v = v == null ? "" : String(v); if (document.activeElement !== input && input.value !== v) input.value = v; }
   function setHTML(node, html) { if (node._html !== html) { node.innerHTML = html; node._html = html; } }
-  // Item boxes are built from nodes, not HTML strings: iPhone Safari showed one item's names and
-  // bubbles inside another item's box when they were written as near-identical HTML.
   function mk(tag, cls, text) {
     const n = document.createElement(tag);
     if (cls) n.className = cls;
@@ -2163,7 +2014,6 @@
   }
   function syncList(box, list, make, update) {
     const existing = new Map(Array.from(box.children, (c) => [c.dataset.id, c]));
-    // feedback (VV.enter / VV.flash): only for changes to the bill already on screen, not when one opens
     const bill = currentId(), live = loaded && box._bill === bill;
     box._bill = loaded ? bill : null;
     let prev = null;
@@ -2185,19 +2035,16 @@
   function personOptions(people, first) {
     return (first || "") + people.map((p) => '<option value="' + p.id + '">' + esc(String(p.name || "").trim() || "Unnamed") + "</option>").join("");
   }
-  // Names already picked on another phone can't be chosen again.
   function pickerOptions(first) {
     return (first || "") + sorted(state.people).map((p) => {
       const by = claimedBy(p.id), taken = !!by && by !== authUid;
       return '<option value="' + p.id + '"' + (taken ? " disabled" : "") + ">" + esc(String(p.name || "").trim() || "Unnamed") + (taken ? " (taken)" : "") + "</option>";
     }).join("");
   }
-  // Each person keeps a colour based on their position in the list.
   function colorOf(id) {
     const i = sorted(state.people).findIndex((p) => p.id === id);
     return COLORS[(i < 0 ? 0 : i) % COLORS.length];
   }
-  // A person's bubble says the first three letters of their name (Vit, Ben), so it's clear whose it is.
   function avLabel(id) { const n = Array.from(String((state.people[id] || {}).name || "").trim()).slice(0, 3); return n.length ? n[0].toUpperCase() + n.slice(1).join("") : "?"; }
   function avatar(id, sm) { return '<span class="av' + (sm ? " sm" : "") + '" style="--c:' + colorOf(id) + '">' + esc(avLabel(id)) + "</span>"; }
   function bigMoney(cents) {
@@ -2205,35 +2052,35 @@
     return (cents < 0 ? "−" : "") + '<span class="cur">' + esc(state.meta.currency) + "</span>" + s[0] + (s[1] ? '<span class="dec">.' + s[1] + "</span>" : "");
   }
 
-  // "Monzo", "Revolut", "Monzo & Revolut" or "" for the apps someone can be paid through.
   function payApps(pid) {
     const p = state.people[pid] || {};
     return Object.keys(PAY_APPS).filter((k) => p[k]).map((k) => PAY_APPS[k].name).join(" & ");
   }
 
-  // The same button text everywhere someone's pay links are shown.
   function setPayLabel(btn, pid) {
     const apps = pid ? payApps(pid) : "";
     btn.replaceChildren(...(apps ? [mk("span", "tk"), "Pay links"] : [pid ? "Pay links" : ""]));
   }
 
-  const billStatusText = () => isOffline() ? "Offline copy" : !loaded ? "Connecting…" : online ? "Live" : "Offline · will sync";
+  function track(p) { unsaved++; renderBar(); return p.finally(() => { unsaved--; renderBar(); }); }
+  addEventListener("beforeunload", (e) => { if (unsaved) e.preventDefault(); });
+  const billStatusText = () => isOffline() ? "Offline copy" : !loaded ? "Connecting…"
+    : unsaved && !online ? unsaved + (unsaved === 1 ? " change" : " changes") + " not saved yet" : online ? "Live" : "Offline";
   function renderBar() {
-    // "Vittorio · Admin" / "Marco · Guest" under the bill's name, and on a shared bill whether it's live:
-    // "Vittorio · Admin · ● Live"
     const meNow = myself();
     setHTML($("#whoami"), esc((meNow ? personName(meNow) + " · " : "") + (billId && !isAdmin ? "Guest" : "Admin")) +
       (billId ? ' <span class="badge' + (online && loaded && !isOffline() ? " accent" : "") + '">' + esc(billStatusText()) + "</span>" : ""));
     const bar = $("#sharedBar");
     bar.hidden = !billId;
     if (!billId) return;
-    const sel = $("#meSel");
-    // until the bill arrives there are no names to pick from: say so, rather than show an empty list
-    setHTML(sel, loaded ? pickerOptions('<option value="">Choose…</option>') : '<option value="">Loading names…</option>');
-    if (document.activeElement !== sel) sel.value = meId() || "";
-    sel.disabled = !loaded || !!meId();   // your name is fixed once picked
-    bar.classList.toggle("needme", loaded && !meId());
-    // once your name is picked the bar has nothing left to say: the line under the title has who you are and Live
+    setHTML($("#pickGrid"), !loaded ? '<p class="empty">Loading names…</p>' : sorted(state.people).map((p) => {
+      const by = claimedBy(p.id), taken = !!by && by !== authUid;
+      return '<button class="pick-tile" data-act="pickMe" data-p="' + p.id + '"' + (taken ? " disabled" : "") + ">" + avatar(p.id) + "<span class=\"pick-name\"><b>" + esc(personName(p.id)) + "</b>" + (taken ? "<small>Taken</small>" : "") + "</span></button>";
+    }).join(""));
+    const n = Object.keys(state.people).length;
+    const r = loaded && !meId() ? last || compute() : null;   // the first draw comes before the totals are worked out
+    $("#pickSub").textContent = r && r.totalC ? money(r.billC !== null ? r.billC : r.totalC) + " · " + n + " people" : "";
+    $("#pickApp").hidden = !(loaded && !meId() && state.meta.code && PHONE_OS && !isInstalled());
     bar.hidden = !!meId();
   }
 
@@ -2247,8 +2094,6 @@
     document.body.classList.toggle("tabbed", tabs);
     $("#tabs").hidden = !tabs;
     const mine = tabsFor(), gt = guestTabs();
-    // Payments comes last on a locked bill and a guest's, after Receipt; the admin's open bill has it before Split.
-    // The admin's locked bill has Everyone first and Receipts (anyone's receipt) in the middle.
     { const pb = $('#tabs [data-tab="payments"]'), after = lockedTabs() || guestTabs() ? null : $('#tabs [data-tab="split"]');
       if (pb.nextElementSibling !== after) $("#tabs").insertBefore(pb, after);
       const rb = $('#tabs [data-tab="receipt"]'), eb = $('#tabs [data-tab="everyone"]'), lt0 = lockedTabs();
@@ -2274,13 +2119,6 @@
     if (guest && isOffline() && !lsGet(OFFLINE_TUT) && !closeSheet) {   // the offline tutorial, the first time this phone has an offline copy
       lsSet(OFFLINE_TUT, "1");
       setTimeout(() => { if (!closeSheet && isOffline()) offlineTutorial(); }, 450);
-    } else if (guest && !isOffline() && loaded && !meId() && state.meta.code && PHONE_OS && !isInstalled() && !closeSheet &&
-      (bills().find((b) => b.id === billId) || { app: true }).app !== true) {
-      upsertBill({ id: billId, app: true });
-      setTimeout(() => { if (!closeSheet && billId && !isAdmin && !meId()) useTheApp(); }, 450);
-    } else if (guest && tabs && on === "food" && (bills().find((b) => b.id === billId) || { tut: true }).tut !== true) {
-      upsertBill({ id: billId, tut: true });
-      setTimeout(() => { if (!closeSheet && billId && tabbed() && tabNow() === "food") howToClaim(); }, 450);
     }
     document.body.classList.toggle("guest", guest);
     document.body.classList.toggle("unpicked", !picked());
@@ -2290,17 +2128,20 @@
     document.body.classList.toggle("scan", scan);
     $("#addItem").hidden = !picked() || (scan && !admin);
     $("#scanBtn").hidden = !scan || !admin;
-    // People are confirmed once by the admin; after that nobody can be added, removed or renamed,
-    // and only then does Food & drinks appear for the admin.
     const peopleLocked = !!state.meta.peopleLocked;
-    $("#peopleActions").hidden = !admin || peopleLocked;
-    $("#itemsCard").hidden = isAdmin && !peopleLocked;
-    $("#foodWait").hidden = !(isAdmin && !peopleLocked);
+    $("#peopleActions").hidden = !admin;
+    $("#confirmPeople").hidden = peopleLocked;
     $("#peopleEmpty").hidden = people.length > 0;
     $("#peopleCount").textContent = people.length ? people.length + (people.length === 1 ? " person" : " people") + (peopleLocked ? " · confirmed" : "") : "";
-    $("#paidAll").textContent = "Pay the rest";
+    {
+      const pr = compute(), rest = (pr.billC !== null ? pr.billC : pr.totalC) - pr.paidTotal, meNow = myself();
+      $("#paidAll").textContent = meNow ? "I paid " + money(rest) : "Who paid " + money(rest) + "?";
+      $("#paidAll").hidden = !(rest > 0) || !canAdmin();   // all paid: nothing left to say who paid
+      $("#paidOther").hidden = !(meNow && rest > 0) || !canAdmin();
+      $('[data-tab="payments"] > span').textContent = !state.meta.locked && !guestTabs() ? "Paid" : "Payments";
+    }
     const myPerson = meId(), myRow = myself();
-    const visible = items.filter((it) => !it.draft || myDraft(it));   // other people's drafts stay with them
+    const visible = items.filter((it) => !it.draft || myDraft(it) || canAdmin());
     const shown = guest && !scan
       ? visible.filter((it) => (it.createdBy && it.createdBy === authUid) || (myPerson && (it.people || {})[myPerson]))
       : visible;
@@ -2315,7 +2156,7 @@
     syncList($("#people"), people,
       () => el('<div class="prow"><span class="av"></span><input data-f="name" placeholder="Name" autocomplete="off" maxlength="40">' +
         '<button class="btn small" data-act="monzo"></button>' +
-        '<button class="btn small" data-act="unlink">Unlink</button>' +
+        '<button class="btn small" data-act="unlink">Free up name</button>' +
         '<button class="icon-btn" data-act="delPerson" aria-label="Remove">' + ICON.x + "</button></div>"),
       (row, p) => {
         const av = row.querySelector(".av");
@@ -2323,21 +2164,18 @@
         av.textContent = avLabel(p.id);
         const input = row.querySelector("input");
         setVal(input, p.name);
-        input.disabled = !admin || peopleLocked;
-        row.classList.toggle("ok", peopleLocked);
         const by = claimedBy(p.id);
+        input.disabled = !admin || !!by;
+        row.classList.toggle("ok", !!by);
         row.querySelector('[data-act="unlink"]').hidden = !admin || !by || by === authUid;
         const mz = row.querySelector('[data-act="monzo"]');
         mz.hidden = !admin;
         const apps = payApps(p.id);
         mz.classList.toggle("on", !!apps);
         setPayLabel(mz, p.id);
-        row.lastChild.hidden = !admin || peopleLocked;
+        row.lastChild.hidden = !admin || !!by;
       });
 
-    // The name buttons under an item, made once per item and then switched on/off from that item's own
-    // data on every redraw. (Building them from an HTML string let iPhone Safari show one item's names
-    // in another item's box.)
     function syncChips(box, it) {
       const on = it.people || {}, enabled = canEditItem(it) && myDraft(it);
       const all = people.length > 1 && people.every((p) => on[p.id]);
@@ -2354,7 +2192,6 @@
       box.querySelector('[data-act="all"]').hidden = !(people.length > 1 && enabled && !all);
     }
     $("#itemsEmpty").hidden = shown.length > 0;
-    // A guest's I'm done: once they've claimed what they had. It turns into "You're done" (and back, if they change a claim).
     const doneBtn = $("#doneBtn"), iAmDone = !!(myPerson && state.done[myPerson]);
     doneBtn.hidden = !(guest && scan && myPerson && !state.meta.locked && shown.length);
     doneBtn.classList.toggle("primary", !iAmDone);
@@ -2372,17 +2209,16 @@
         '<button class="btn nosvc" data-act="noService">No service</button>' +
         '<button class="btn confirm" data-act="confirmItem">Confirm</button></div></div>')),
       (row, it) => {
-        const mine = canEditItem(it), open = mine && myDraft(it);
+        const mine = canEditItem(it), open = mine && myDraft(it), closing = !open && row.classList.contains("draft");
         row.classList.toggle("draft", open);
         row.querySelector(".cur").textContent = state.meta.currency;
         row.querySelectorAll("[data-f]").forEach((i) => {
           setVal(i, it[i.dataset.f]);
           i.disabled = !open;
-          if (!open) i.scrollLeft = 0;   // show the start of a long name, not wherever typing left it
+          if (closing) i.scrollLeft = 0;
         });
         row.querySelector('[data-act="delItem"]').hidden = !open;
         row.querySelector('[data-act="confirmItem"]').hidden = !open;
-        // The pencil keeps its column on everyone's rows so prices line up, even where you can't edit.
         const pencil = row.querySelector('[data-act="editItem"]');
         pencil.hidden = open;
         pencil.style.visibility = mine ? "" : "hidden";
@@ -2390,29 +2226,22 @@
         setNameText(row, it, "");
         row.querySelector(".each").hidden = !(qty(it.qty) > 1);   // the price is for one of them
         row.classList.toggle("locked", !open);
-        // Only worth showing when there is a service charge (or the item is already marked).
         const svcSwitch = row.querySelector('[data-act="noService"]');
         svcSwitch.hidden = !open || (!it.noService && !(num(state.meta.service) > 0));
         svcSwitch.classList.toggle("on", !!it.noService);
         svcSwitch.replaceChildren(...(it.noService ? [mk("span", "tk")] : []), "No service");
         row.querySelector('[data-act="claim"]').hidden = !scan;
         if (scan) return updateScanItem(row, it, open);
-        // While editing, show what each person will pay for it (the bill only counts it once it's confirmed).
         const n = Object.keys(it.people || {}).filter((p) => state.people[p]).length;
-        const parts = Object.values(itemShare(price(it.price) * qty(it.qty) * 100, n)).sort((a, b) => b - a);
+        const parts = Object.values(itemShare(itemC(it), n)).sort((a, b) => b - a);
         const each = parts.length ? parts[0] : 0;
         row.querySelector(".units-left").textContent = !open || !(each > 0) ? "" : n < 2 ? money(each)
           : parts[0] === parts[parts.length - 1] ? money(each) + " each" : [...new Set(parts)].map(money).join(" or ") + " each";
         row.querySelector(".chips").classList.remove("pick");
-        // confirmed = read-only, priced and assigned to someone
         row.classList.toggle("ok", !open && price(it.price) > 0 && qty(it.qty) > 0 && Object.keys(it.people || {}).some((id) => state.people[id]));
         row.classList.toggle("unassigned", !Object.keys(it.people || {}).some((id) => state.people[id]));
         syncChips(row.querySelector(".chips"), it);
         if (open) note("draw " + it.id + " people=" + Object.keys(it.people || {}).join("+") + " split=" + splitOpen.has(it.id));
-        // Guests: an item is just theirs unless they open "Split with others".
-        // Everyone: an item is just yours unless you open "Split with others" (that's also how you
-        // give an item to someone else entirely: split, tick them, untick yourself).
-        // If the app doesn't know who you are yet, the names stay behind a "Who had it?" button instead.
         const assigned = Object.keys(it.people || {}).filter((p) => state.people[p]);
         const others = assigned.filter((p) => p !== myRow);
         const splitting = (myRow ? others.length > 0 : false) || splitOpen.has(it.id);
@@ -2429,18 +2258,15 @@
         row.querySelector(".item-foot").hidden = !open;
       });
 
-    // The box, held: how many shares of the item are yours (claimShares). Bound once, when the row is made.
     function withHold(row) {
       const box = row.querySelector('[data-act="claim"]');
       VV.hold(box, () => { if (!box.hidden && !box.disabled) claimShares(row.dataset.id); });
       return row;
     }
-    // A confirmed item's name, with short notes underneath ("2 left", "No service").
     function setNameText(row, it, extra) {
       const notes = [qty(it.qty) > 1 ? "×" + qty(it.qty) : "", extra, it.noService ? "No service" : ""].filter(Boolean).join(" · ");
       row.querySelector(".name-text").replaceChildren(mk("span", "nt", String(it.name || "").trim() || "Item"), ...(notes ? [mk("small", null, notes)] : []));
     }
-    // Who had it, as bubbles: up to 3, or 2 and a "+2" bubble, so it always fits its column. A tap names them all.
     function setWho(box, ids) {
       const shown = ids.length > 3 ? ids.slice(0, 2) : ids, kids = [];
       if (ids.length) {
@@ -2456,15 +2282,12 @@
       box.setAttribute("aria-label", ids.length ? namesList(ids) : "Nobody yet");
     }
 
-    // Scan mode: the box claims units of the item; the foot shows who has claimed what and what's left.
     function updateScanItem(row, it, open) {
       const me = myself(), units = it.units || {}, q = qty(it.qty), one = q === 1;
       const claimed = one ? Math.min(1, claimedOf(it)) : claimedOf(it), left = q - claimed;
       const mineN = me && units[me] && units[me].n > 0 ? units[me].n : 0;
       const box = row.querySelector('[data-act="claim"]');
       const part = me ? portionOf(it, me) : [0, 1], partText = portionText(part);
-      // an item that's all claimed by others: a filled grey box, so it reads as done (tapping still shares it); yours is
-      // lime, and one nobody has yet is an empty box
       const taken = !part[0] && !open && price(it.price) > 0 && q > 0 && claimed === q;
       box.textContent = partText;
       box.classList.toggle("on", part[0] > 0);
@@ -2477,12 +2300,9 @@
       row.classList.toggle("missing", !open && claimed < q);   // still to be claimed: an empty box
       const leftText = claimed > q ? claimed - q + " too many" : q > 1 && left > 0 ? left + " left" : "";
       row.querySelector(".units-left").textContent = open ? leftText : "";
-      // everyone who has a share: the claimers and whoever they're splitting with
       const sharing = sharersOf(it);
       setWho(row.querySelector(".who"), sharing);
       setNameText(row, it, leftText);
-      // Sharing for others is in the admin's edit view (the pencil): a name gives that person one (a single item with
-      // several names is shared between them), and Everyone shares it with the whole table. A row is one line.
       row.querySelector('[data-act="split"]').hidden = true;
       const allBtn = row.querySelector('[data-act="everyone"]');
       allBtn.hidden = !open || !canAdmin() || people.length < 2;
@@ -2538,18 +2358,17 @@
     renderCounts();
     renderDisplay();
     renderReceipt();
+    syncEntry();   // again, now the totals are in: where you stand, for Your bills
   }
 
-  // The calculator-style screen at the top.
   function renderDisplay() {
     const box = $("#display");
-    if (!loaded) { box.innerHTML = '<div class="d-top"><span class="d-label">Bill total</span></div><div class="d-total">…</div><div class="d-sub">Loading bill</div>'; return; }
+    if (!loaded) { setHTML(box, '<div class="d-top"><span class="d-label">Bill total</span></div><div class="d-total">…</div><div class="d-sub">Loading bill</div>'); return; }
     const r = last;
     const tag = state.meta.locked ? '<span class="badge">Locked</span>' : "";
     const total = bigMoney(r.totalC), bill = currentId(), me = myself();
     const bump = box._bill === bill && box._total != null && box._total !== total;
     box._bill = bill; box._total = total;
-    // who the total belongs to: a slice per person (yours in lime), and what's still unclaimed as an outline
     const parts = r.people.filter((p) => r.share[p.id] > 0).map((p) => ({ cls: p.id === me ? "me" : "", name: p.id === me ? "You" : personName(p.id), c: r.share[p.id] }));
     if (r.unassignedC > 0) parts.push({ cls: "left", name: "Unclaimed", c: r.unassignedC });
     const whole = parts.reduce((t, p) => t + p.c, 0);
@@ -2559,7 +2378,6 @@
       split = '<div class="d-split">' + parts.map((p) => '<i class="' + p.cls + '" style="' + w(p.c) + '"></i>').join("") + "</div>" +
         '<div class="d-names">' + parts.map((p) => '<span class="' + p.cls + (p.c / whole < 0.13 ? " tight" : "") + '" style="' + w(p.c) + '">' + (p.c / whole >= 0.13 ? esc(p.name) + "<b>" + money(p.c) + "</b>" : p.c / whole >= 0.07 ? (p.cls === "left" ? "<b>" + money(p.c) + "</b>" : esc(p.name)) : "") + "</span>").join("") + "</div>";
     }
-    // what the total is made of, to check against the receipt: the items, and the service on top (only when there is some)
     const subs = r.serviceC > 0 ? '<div class="d-subs"><span>Items<b>' + money(r.subtotalC) + "</b></span><span>Service" +
       (num(state.meta.service) > 0 ? " " + num(state.meta.service) + "%" : "") + "<b>" + money(r.serviceC) + "</b></span></div>" : "";
     setHTML(box,
@@ -2568,7 +2386,6 @@
     if (bump) VV.pulse(box.querySelector(".d-total"));
   }
 
-  // Once the admin locks the bill, everyone sees their own receipt instead of the editor.
   let receiptWho = null;   // whose receipt the admin is looking at (defaults to their own)
   function receiptPerson() {
     if (!canAdmin()) return meId();
@@ -2577,23 +2394,16 @@
     return myself() || (first && first.id);
   }
 
-  // ---------- pay for me ----------
-  // On a shared, locked bill that adds up, someone who owes can ask someone else who owes to pay their part:
-  // payfor[asker] = { by } is the request, and the payer adds ok: true to say yes. compute() then moves the asker's
-  // amount onto the payer. A request counts while both are on the bill and the asker still owes.
   function payForOn() { return !!billId && !!state.meta.locked && !!last && last.balanced; }
   function payFor(id) {
     const q = (state.payfor || {})[id];
     return q && q.by && q.by !== id && state.people[q.by] && last && last.net[id] > 0 ? q : null;
   }
   function askedOf(pid) { return Object.keys(state.payfor || {}).filter((a) => { const q = payFor(a); return q && q.by === pid && !q.ok; }); }
-  // who could be asked: anyone else who owes, isn't being paid for, and hasn't asked them in turn
   function payForCandidates(pid) {
     const r = last;
     return r.people.map((p) => p.id).filter((id) => id !== pid && r.net[id] > 0 && !r.payer[id] && (payFor(id) || {}).by !== pid);
   }
-  // " (for B and C)" after the name of someone paying for others, wherever transfers are listed
-  // The top of Payments: the bill, what's been paid and by whom, and what's left.
   function renderPaySum() {
     const r = last, box = $("#paySum");
     if (!r) return setHTML(box, "");
@@ -2601,19 +2411,15 @@
     if (!target && !r.paidTotal) return setHTML(box, "");
     const by = r.people.filter((p) => r.paid[p.id] > 0).sort((a, b) => r.paid[b.id] - r.paid[a.id]).map((p) => p.id === myself() ? "you" : personName(p.id));
     const pct = target > 0 ? Math.max(0, Math.min(100, (r.paidTotal / target) * 100)) : 100;
-    // the bill leads; what's paid (and by whom) and what's left sit under the bar, smaller
     setHTML(box, '<div class="ps-bill"><small class="d-label">Bill total</small><b>' + bigMoney(target) + "</b></div>" +
       '<div class="vv-progress"><i style="width:' + pct.toFixed(1) + '%"></i></div>' +
       '<div class="ps-sub"><span><b>' + money(r.paidTotal) + "</b> paid" + (by.length ? " by " + esc(by.length > 1 ? by.slice(0, -1).join(", ") + " and " + by[by.length - 1] : by[0]) : "") + "</span>" +
       '<span class="' + (rem === 0 ? "ok" : rem < 0 ? "over" : "") + '">' + (rem === 0 ? "All paid" : "<b>" + money(Math.abs(rem)) + "</b> " + (rem < 0 ? "too much" : "to go")) + "</span></div>");
   }
-  // a ticked payment: Paid, and Undo for whoever can change it
-  // Paid: the same pill wherever a payment back shows, beside the name; whoever could tick it can tap it to undo
   function paidPill(t) {
     return canTick(t) ? '<button class="badge accent" data-act="unmarkPaid" data-from="' + esc(t.from) + '" data-to="' + esc(t.to) + '" data-amt="' + t.amt + '">Paid</button>'
       : '<span class="badge accent">Paid</span>';
   }
-  // Before the bill adds up, a guest sees who it's waiting on: the people not done yet, or else the admin.
   function waitingFor(who) {
     if (!guestTabs()) return "What to pay, and to whom, shows once the bill adds up.";
     const adm = state.meta.admin && state.people[state.meta.admin] ? state.meta.admin : null;
@@ -2628,7 +2434,6 @@
     return plain ? t : ' <span class="pf-for">' + t.trim() + "</span>";
   }
   function namesList(ids) { const n = ids.map(personName); return n.length < 2 ? n.join("") : n.slice(0, -1).join(", ") + " and " + n[n.length - 1]; }
-  // A word when what someone else did changes this phone's pay-for-me: a request in, a yes, a no.
   let pfLast = null, pfOwn = 0;
   function payForNews() {
     const me = myself(), key = currentId() + "|" + me;
@@ -2642,12 +2447,9 @@
     else if (!now.out && was.out) toast(was.out.endsWith("+") ? by(was.out) + " stopped paying for you" : by(was.out) + " can’t pay for you this time");
   }
 
-  // Two cards: Settle up (#settleUp: what's left to pay or collect, and to or from whom) and the Receipt (#receipt:
-  // the items, how the share adds up). On tabs they're Payments and Receipt.
   function renderReceipt() {
     const box = $("#receipt"), sbox = $("#settleUp");
     const locked = loaded && !!state.meta.locked;
-    // a guest's Receipt and Payments tabs, before the bill is locked: theirs so far
     const preview = loaded && !locked && guestTabs() && tabbed() && ["receipt", "payments"].includes(tabNow());
     document.body.classList.toggle("is-locked", locked);
     box.hidden = sbox.hidden = !locked && !preview;
@@ -2658,7 +2460,7 @@
     const admin = canAdmin(), me = myself();
     const first = who ? "" : '<option value="">Who are you?</option>';
     const viewOptions = r.people.map((p) => '<option value="' + p.id + '">' + esc(personName(p.id)) + (p.id === me ? " (you)" : "") + "</option>").join("");
-    let h = '<div class="card-head receipt-head"><h2>' + (admin && who !== me ? "Viewing" : preview ? "Your receipt so far" : "Your receipt") + '</h2><select id="receiptWho">' +
+    let h = '<div class="card-head receipt-head"><h2>' + (admin && who !== me ? esc(personName(who)) + "’s receipt" : preview ? "Your receipt so far" : "Your receipt") + '</h2><select id="receiptWho">' +
       (admin ? viewOptions : pickerOptions(first)) + "</select></div>";
     let top = '<div class="card-head"><h2>Settle up</h2>' + (who && who !== me ? '<span class="count">' + esc(personName(who)) + "</span>" : "") + "</div>";
     sbox.hidden = sbox.hidden || !who;
@@ -2667,11 +2469,9 @@
     else {
       const you = who === me;
       const name = esc(personName(who)), net = r.net[who];
-      // how the amount comes about: their share, plus shares they cover, less what they've paid
       const calc = r.payLines[who].length || r.covers[who].length ? '<div class="calc"><span>' + (you ? "Your share" : "Share") + "</span><b>" + money(r.share[who]) + "</b>" +
         r.covers[who].map((c) => "<span>+ " + esc(personName(c)) + "’s share</span><b>" + money(r.net[c]) + "</b>").join("") +
         r.payLines[who].map((p) => "<span>Paid" + (p.note ? " · " + esc(p.note) : "") + "</span><b>−" + money(p.c) + "</b>").join("") + "</div>" : "";
-      // someone asked them to pay their share: yes or no
       if (payForOn() && net > 0 && !r.payer[who]) askedOf(who).forEach((a) => {
         const an = esc(personName(a));
         top += '<div class="banner pf-req"><div class="lead">' + avatar(a, true) + an + " asked " + (you ? "you" : name) + " to pay their share</div>" +
@@ -2684,7 +2484,6 @@
         top += '<div class="banner settled"><div class="lead">' + (net < 0 ? "To receive" : "To pay") + ' so far</div><div class="amt">' + bigMoney(Math.abs(net || 0)) +
           "</div>" + waitingFor(who) + "</div>";
       } else if (net > 0 && r.payer[who]) {
-        // someone else is paying for them
         const by = r.payer[who], byName = esc(personName(by)), q = payFor(who);
         top += '<div class="banner owed"><div class="lead">' + byName + " will pay for " + (you ? "you" : name) + '</div><div class="amt">' + bigMoney(net) + "</div>" +
           '<div class="to">' + avatar(by, true) + (you ? "Your" : name + "'s") + " share is in what " + byName + " pays. Nothing for " + (you ? "you" : name) + " to pay.</div>" +
@@ -2693,7 +2492,6 @@
       } else if (net > 0) {
         const covers = r.covers[who], pay = r.due[who], q = payFor(who), pending = q && !q.ok;
         const outs = r.transfers.filter((t) => t.from === who), allPaid = outs.length > 0 && outs.every(isPaid);
-        // once they've paid someone back, asking someone else to pay for them is moot
         const cands = payForOn() && (you || admin) && !q && !outs.some(isPaid) ? payForCandidates(who) : [];
         top += '<div class="banner ' + (allPaid ? "settled paid" : "owe") + '"><div class="lead">' + (allPaid ? (you ? "You've" : name + " has") + " paid" :
           covers.length ? (you ? "You're paying for you and " : name + " is paying for " + name + " and ") + esc(namesList(covers)) :
@@ -2746,9 +2544,8 @@
       if (!r.lines[who].length) h += '<span class="muted">No items</span><span></span>';
       h += '<span class="sep"></span>' +
         '<span class="muted">Items</span><span>' + money(food) + "</span>" +
-        '<span class="muted">Service (' + esc(String(num(state.meta.service))) + "%)</span><span>" + money(r.svc[who]) + "</span>" +
+        (num(state.meta.service) ? '<span class="muted">Service (' + esc(String(num(state.meta.service))) + "%)</span><span>" + money(r.svc[who]) + "</span>" : "") +
         '<span class="sep solid"></span>';
-      // what's left: the share, the shares it covers and what's been paid towards the bill, then To pay or To receive
       const by = r.payer[who];
       if (by || r.covers[who].length || r.payLines[who].length) h += '<span class="strong">' + (you ? "Your share" : "Share") + '</span><span class="strong">' + money(r.share[who]) + "</span>" +
         r.covers[who].map((c) => '<span class="muted">+ ' + esc(personName(c)) + "’s share</span><span>" + money(r.net[c]) + "</span>").join("") +
@@ -2758,9 +2555,8 @@
       h += '<div class="actions"><button class="btn dark" data-act="shareReceipt">' + ICON.share + "Share receipt</button>" +
         (you && billId && meId() ? '<button class="btn dark" data-act="addMyMonzo">' + (payApps(who) ? '<span class="tk"></span>' : "") + "Pay links</button>" : "") + "</div>";
     }
-    box.innerHTML = h;
-    sbox.innerHTML = top;
-    // the banner's amount bumps when it changes for the same person on the same bill (VV.pulse)
+    setHTML(box, h);
+    setHTML(sbox, top);
     const amt = sbox.querySelector(".banner .amt"), sig = currentId() + "|" + who;
     if (amt && box._sig === sig && box._amt !== amt.textContent) VV.pulse(amt);
     box._sig = sig; box._amt = amt && amt.textContent;
@@ -2769,10 +2565,6 @@
     payForNews();
   }
 
-  // ---------- pictures: the receipt and the summary ----------
-  // Share receipt and Share summary send a picture, drawn here in the theme's colours and the app's fonts, so it
-  // looks like the app. It's drawn in one go, straight from the tap: a phone only opens the share sheet from a tap,
-  // and only for a moment. Both are the bill as it was locked: what's owed to whom, never who's paid back since.
   function drawKit() {
     const host = document.body;
     const probe = (prop, v) => { const s = document.createElement("span"); s.style[prop] = v; host.appendChild(s); const c = getComputedStyle(s)[prop]; s.remove(); return c; };
@@ -2787,7 +2579,6 @@
     };
     k.IX = k.RX + 18; k.IW = k.RW - 36;   // inside a container
     k.width = (font, t) => { meas.font = font; return meas.measureText(t).width; };
-    // runs of text ({t, font, color, alpha}) wrapped to a width, from y down, left-aligned (or right): its height
     k.words = (runs, left, maxW, lh, right) => {
       const ls = [[]]; let x = 0;
       runs.forEach((r) => (String(r.t).match(/\s+|\S+/g) || []).forEach((w) => {
@@ -2803,7 +2594,6 @@
       });
       return ls.length * lh;
     };
-    // a label on the left and an amount on the right, both on one line (the label wraps if it has to)
     k.pair = (runs, value, font, lh, vcol, left = k.IX, width = k.IW) => {
       const top = k.y, h = k.words(runs, left, width - k.width(font, value) - 12, lh);
       k.y = top; k.words([{ t: value, font, color: vcol }], left, width, lh, true);
@@ -2814,7 +2604,6 @@
       k.ops.push((c) => { c.globalAlpha = 1; c.strokeStyle = color; c.lineWidth = 1.5; if (!solid) c.setLineDash([4, 3]); c.beginPath(); c.moveTo(left, sy); c.lineTo(left + width, sy); c.stroke(); c.setLineDash([]); });
       k.y += solid ? 16 : 14;
     };
-    // the receipt's cut: a dashed line across the container, with a notch at each side
     k.cut = () => {
       const cy = k.y;
       k.ops.push((c) => {
@@ -2823,7 +2612,6 @@
       });
       k.y += 16;
     };
-    // a rounded container behind everything drawn between open() and its close(fill)
     k.open = () => { const at = k.ops.length, top = k.y; return (fill) => {
       const bottom = k.y;
       k.ops.splice(at, 0, (c) => {
@@ -2831,7 +2619,6 @@
         c.moveTo(x + r, top); c.arcTo(x + w, top, x + w, top + h, r); c.arcTo(x + w, top + h, x, top + h, r); c.arcTo(x, top + h, x, top, r); c.arcTo(x, top, x + w, top, r); c.closePath(); c.fill();
       });
     }; };
-    // someone's avatar, in their colour
     k.av = (pid, cx, cy, rad = 10) => {
       const n = avatarNode(pid); host.appendChild(n);
       const s = getComputedStyle(n), bg = s.backgroundColor, fg = s.color; n.remove();
@@ -2841,7 +2628,6 @@
         c.font = F(700, rad * 0.75, 1); c.fillStyle = fg; c.textAlign = "center"; c.fillText(label, cx, cy + 0.5); c.textAlign = "left";
       });
     };
-    // the bill's name and a line under it, then the cut
     k.head = (sub) => {
       k.y += 18;
       k.y += k.words([{ t: billName(state.meta), font: F(700, 18, 1), color: k.ink }], k.IX, k.IW, 23);
@@ -2870,8 +2656,6 @@
     return new Date((entry && entry.at) || Date.now()).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
   };
 
-  // The receipt: what's left to pay or collect and to or from whom, in Settle up's colours, then the receipt as it
-  // is in the app (its container, the cut, the items, how the share comes to what's left).
   function receiptPicture(who) {
     const grid = $("#receipt .lines");
     if (!grid || !who) return null;
@@ -2918,7 +2702,6 @@
     return k.done();
   }
 
-  // The summary, for the whole table: what each person's share is, then who pays whom.
   function summaryPicture() {
     const r = last || compute(), k = drawKit(), F = k.F;
     let close = k.open();
@@ -2965,8 +2748,6 @@
     return k.done();
   }
 
-  // A picture to the share sheet (WhatsApp, Messages, Photos…). A computer that can't share it saves it instead, and
-  // if it can't be drawn at all, it goes as text.
   function sharePicture(draw, name, text, saved) {
     let file = null;
     try {
@@ -2993,7 +2774,6 @@
   }
   const shareSummary = () => sharePicture(summaryPicture, "Summary " + (state.meta.name || ""), summaryText, "Summary saved as a picture");
 
-  // "split 3 ways", or by shares when someone has more than one: "2 of 11 shares"
   function splitNote(l) { return l.of && l.of !== l.n ? l.w + " of " + l.of + " shares" : "split " + l.n + " ways"; }
   function receiptText(who) {
     const r = last, net = r.net[who];
@@ -3001,7 +2781,7 @@
     r.lines[who].forEach((l) => {
       t += l.name + (l.q !== 1 ? " ×" + l.q : "") + (l.n > 1 ? " (" + splitNote(l) + ")" : "") + (l.ns ? " (no service)" : "") + ": " + money(Math.round(l.amt)) + "\n";
     });
-    t += "Share incl. " + num(state.meta.service) + "% service: " + money(r.share[who]) + "\n";
+    t += (num(state.meta.service) ? "Share incl. " + num(state.meta.service) + "% service: " : "Share: ") + money(r.share[who]) + "\n";
     r.payLines[who].forEach((p) => { t += "Paid" + (p.note ? " · " + p.note : "") + ": −" + money(p.c) + "\n"; });
     r.covers[who].forEach((c) => { t += "+ " + personName(c) + "’s share: " + money(r.net[c]) + "\n"; });
     t += "\n";
@@ -3017,27 +2797,22 @@
     return t.trim();
   }
 
-  // What has to agree before the bill can be locked: the receipt's total, the items + service, who had what,
-  // and what's been paid. ok: true (fine), false (to fix) or null (can't tell yet).
   function checks(r) {
     const admin = canAdmin(), scan = scanMode(), out = [];
     const noPrice = sorted(state.items).filter((it) => !it.draft && (price(it.price) <= 0 || qty(it.qty) <= 0)).length;
     const drafts = Object.values(state.items).filter((it) => it.draft).length;
-    // ok: true is done; false with todo is still to do (an empty box), and with later too it has no row of its own
-    // (nothing to claim before there are items); false alone is something that doesn't add up (orange)
     out.push({ key: "bill", label: "Bill total", ok: r.billC !== null, todo: true, value: r.billC !== null ? money(r.billC) : "Not entered" });
     const items = { key: "items", label: "Items total", value: money(r.totalC) };
     if (drafts) Object.assign(items, { ok: false, todo: true, note: drafts + (drafts === 1 ? " item" : " items") + " not confirmed yet" });
     else if (!r.totalC) Object.assign(items, { ok: false, todo: true, value: "No items yet" });
     else if (noPrice) Object.assign(items, { ok: false, todo: true, note: noPrice + (noPrice === 1 ? " item needs" : " items need") + " a price" });
-    else if (r.billC === null) Object.assign(items, { ok: null, action: admin && { act: "setTotal", label: "Set bill = total" } });
+    else if (r.billC === null) Object.assign(items, { ok: null, action: admin && { act: "setTotal", label: "Enter" } });
     else if (r.billC === r.totalC) items.ok = true;
     else {
       const d = r.billC - r.totalC;
       Object.assign(items, { ok: false, note: d > 0 ? money(d) + " still to add" : money(-d) + " too much" });
     }
     out.push(items);
-    // In scan mode people claim items themselves, so whether everything's been claimed is worth tracking.
     if (scan) {
       const who = { key: "items", label: "Claimed" };
       if (!r.totalC) Object.assign(who, { ok: false, todo: true, later: true, value: "–" });
@@ -3046,17 +2821,15 @@
       else Object.assign(who, { ok: true, value: "Everything" });
       out.push(who);
     }
-    // Payments cover what the receipt says (once it's typed in), even while items are still being added.
     const target = r.billC !== null ? r.billC : r.totalC, rem = target - r.paidTotal, me = myself();
     const paid = { key: "paid", label: "Payments total", value: money(r.paidTotal) };
     const payOpen = Object.keys(payDrafts).length;
     if (payOpen) Object.assign(paid, { ok: false, todo: true, note: payOpen + (payOpen === 1 ? " payment" : " payments") + " not confirmed yet" });
     else if (!target) Object.assign(paid, { ok: false, todo: true, later: true });
     else if (rem === 0) paid.ok = true;
-    else if (rem > 0) Object.assign(paid, { ok: false, todo: true, note: money(rem) + " to go", action: admin && { act: "paidRest", label: "Pay the rest" } });
+    else if (rem > 0) Object.assign(paid, { ok: false, todo: true, note: money(rem) + " to go", action: admin && { act: "paidRest", label: myself() ? "I paid it" : "Who paid?" } });
     else Object.assign(paid, { ok: false, note: money(-rem) + " too much" });
     out.push(paid);
-    // Who's said I'm done (everyone but you): worth knowing before locking, but nothing to fix.
     if (billId && scan) {
       const others = r.people.filter((p) => p.id !== me), notYet = others.filter((p) => !state.done[p.id]).map((p) => p.id);
       if (others.length) out.push({ key: "items", label: "Done", value: others.length - notYet.length + " of " + others.length,
@@ -3079,7 +2852,6 @@
         (c.action ? '<span class="cact"><button class="btn small dark" data-act="' + c.action.act + '">' + esc(c.action.label) + "</button></span>" : "") + "</div>").join("") + idleNote());
   }
 
-  // Who to chase before locking: the people with nothing claimed yet.
   function idleNote() {
     if (!scanMode() || !Object.values(state.items).some((it) => !it.draft)) return "";
     const idle = last.people.filter((p) => !last.lines[p.id].length).map((p) => personName(p.id));
@@ -3088,8 +2860,6 @@
     return '<p class="check-note">' + esc(names) + " claimed anything yet.</p>";
   }
 
-  // The admin's tab bar counts what's left: items still to claim, and things to fix before locking. A guest's Items
-  // header says their share so far, where the admin's says how many are claimed.
   function renderCounts() {
     const tabs = tabbed() && !!last, gt = guestTabs(), me = meId();
     if (!tabs) {   // nothing to count yet (still loading), or no tabs
@@ -3110,7 +2880,7 @@
   let last = null;
   function renderResults() {
     const box = $("#results");
-    if (!loaded) { box.innerHTML = '<div class="card-head"><h2>Split</h2></div><p class="empty">Loading bill…</p>'; return; }
+    if (!loaded) { setHTML(box, '<div class="card-head"><h2>Split</h2></div><p class="empty">Loading bill…</p>'); return; }
     const r = compute(); last = r;
     const open = new Set(Array.from(box.querySelectorAll("details[open]"), (d) => d.dataset.p));
     let h = '<div class="card-head"><h2>' + (state.meta.locked ? "Everyone" : "Split") + "</h2></div>";
@@ -3118,16 +2888,14 @@
     r.people.forEach((p) => {
       const id = p.id, net = r.net[id];
       let bd = r.lines[id].map((l) => {
-        // in the receipt's words: "split 3 ways", or for an item split by shares "2 of 3 shares"
         const label = esc(l.name) + (l.q !== 1 ? " ×" + l.q : "") + (l.n > 1 ? " · " + splitNote(l) : "");
         return "<span>" + label + "</span><span>" + money(Math.round(l.amt)) + "</span>";
       }).join("");
       const food = r.share[id] - r.svc[id];
       bd += '<span class="sep"></span>' +
         "<span>Items</span><span>" + money(food) + "</span>" +
-        "<span>Service (" + esc(String(num(state.meta.service))) + "%)</span><span>" + money(r.svc[id]) + "</span>" +
+        (num(state.meta.service) ? "<span>Service (" + esc(String(num(state.meta.service))) + "%)</span><span>" + money(r.svc[id]) + "</span>" : "") +
         r.payLines[id].map((p) => "<span>Paid" + (p.note ? " · " + esc(p.note) : "") + "</span><span>−" + money(p.c) + "</span>").join("");
-      // what's left once what they've paid comes off, as their receipt ends: to pay, to receive, or who pays for them
       r.covers[id].forEach((c) => { bd += "<span>+ " + esc(personName(c)) + "’s share</span><span>" + money(r.net[c]) + "</span>"; });
       const end = r.payer[id] ? esc(personName(r.payer[id])) + " pays" : net > 0 ? "To pay" : net < 0 ? "To receive" : "Nothing to pay";
       bd += '<span class="sep"></span><span class="strong">' + end + '</span><span class="strong">' + money(r.payer[id] ? net : Math.abs(net > 0 ? r.due[id] : net)) + "</span>";
@@ -3139,14 +2907,11 @@
         '<div class="lines">' + bd + "</div></details>";
     });
 
-    // on a locked bill (the admin's), who pays whom goes on the Payments tab, under the payments
     const apart = lockedTabs() && tabbed();
     let people = "";
     if (apart) { people = h; h = '<div class="card-head"><h2>Who pays whom</h2></div>'; }
     if (r.transfers.length) {
-      // one group per person being paid, biggest first, the people paying them underneath; yours in lime
       const me = myself(), groups = [];
-      // what you pay comes first, in one place, however many people it goes to
       const mine = r.transfers.filter((t) => me && t.from === me);
       const names = (ids) => ids.length > 1 ? ids.slice(0, -1).join(", ") + " and " + ids[ids.length - 1] : ids[0];
       const payGroup = mine.length ? '<div class="xg me"><div class="xg-head">' + avatar(me) +
@@ -3169,18 +2934,17 @@
     const canLock = canAdmin() && !state.meta.locked, toFix = checks(r).filter((c) => c.ok === false && !c.later).length;
     h += '<div class="actions"><button class="btn dark" data-act="share">' + ICON.share + "Share summary</button>" +
       (canLock ? '<button class="btn dark" data-act="lock">' + ICON.lock + "Lock bill" + (toFix ? " (" + toFix + " to fix)" : "") + "</button>" : "") + "</div>";
-    // locking and unlocking in one place: under who pays whom (Split while it's open, Payments once it's locked)
     if (canAdmin() && state.meta.locked) h += '<div class="actions"><button class="btn dark" data-act="unlock">' + ICON.unlock + "Unlock</button>" +
       '<button class="btn danger" data-act="settle">Delete bill</button></div>';
     if (apart) h = h.replace('<div class="subhead">Who pays whom</div>', "");
-    box.innerHTML = apart ? people : h;
+    setHTML(box, apart ? people : h);
     $("#settle").hidden = !apart;
-    if (apart) $("#settle").innerHTML = h; else if ($("#settle").innerHTML) $("#settle").innerHTML = "";
+    setHTML($("#settle"), apart ? h : "");
   }
 
   function summaryText() {
     const r = last || compute();
-    let t = "Bill split: total " + money(r.totalC) + " (incl. " + num(state.meta.service) + "% service)\n\n";
+    let t = "Bill split: total " + money(r.totalC) + (num(state.meta.service) ? " (incl. " + num(state.meta.service) + "% service)" : "") + "\n\n";
     r.people.forEach((p) => { t += personName(p.id) + ": " + money(r.share[p.id]) + (r.paid[p.id] ? " (paid " + money(r.paid[p.id]) + ")" : "") + "\n"; });
     if (r.transfers.length) {
       t += "\n";
@@ -3203,10 +2967,24 @@
     else copy(text);
   }
 
-  // ---------- events ----------
   const NUMERIC = { price: [7, 2], amount: [7, 2], billTotal: [7, 2], service: [3, 2], qty: [3, 0] };
+  async function askBillTotal(label) {
+    const v = await sheet({
+      title: "Bill total", text: "As printed on the bill.",
+      input: { placeholder: state.meta.currency + "0" + (wholeOnly() ? "" : ".00"), decimal: !wholeOnly(), numeric: wholeOnly(), max: 12 },
+      buttons: [{ label: "Cancel", value: null }, { label, value: true, kind: "primary" }],
+    });
+    const c = v == null ? "" : cleanNumber(v, wholeOnly() ? [NUMERIC.billTotal[0], 0] : NUMERIC.billTotal);
+    if (!c || !(num(c) > 0)) return null;
+    await write({ "meta/billTotal": c });
+    return Math.round(num(c) * 100);
+  }
   function cleanNumber(v, [whole, dec]) {
-    const m = String(v).replace(/[^0-9.,]/g, "").match(/^([0-9]*)([.,]?)([0-9]*)/);
+    let t = String(v).replace(/[^0-9.,]/g, "");
+    const g = t.split(/[.,]/);
+    if (g.length > 2 && g.slice(1, -1).every((x) => x.length === 3) && /^[0-9]{1,2}$/.test(g[g.length - 1])) t = g.slice(0, -1).join("") + "." + g[g.length - 1];
+    else if (g.length > 2 && g.slice(1).every((x) => x.length === 3)) t = g.join("");   // "1,234,567"
+    const m = t.match(/^([0-9]*)([.,]?)([0-9]*)/);
     return m[1].slice(0, whole) + (dec ? m[2] + m[3].slice(0, dec) : "");
   }
   document.addEventListener("input", (e) => {
@@ -3217,23 +2995,36 @@
       const c = cleanNumber(t.value, spec); if (c !== t.value) t.value = c;
     }
     const sec = t.closest("[data-sec]").dataset.sec;
-    if (sec === "meta") write({ ["meta/" + f]: t.value });
+    if (sec === "meta") typeWrite({ ["meta/" + f]: t.value });
     else if (sec === "payments" && own(payDrafts, t.closest("[data-id]").dataset.id)) payDrafts[t.closest("[data-id]").dataset.id][f] = t.value;
     else {
       const rowId = t.closest("[data-id]").dataset.id;
-      write({ [sec + "/" + rowId + "/" + f]: t.value });
+      typeWrite({ [sec + "/" + rowId + "/" + f]: t.value });
     }
   });
+  function typeWrite(paths) {
+    if (!remote) return write(paths);
+    Object.keys(paths).forEach((p) => setPath(state, p.split("/"), paths[p]));
+    Object.assign(typed, paths);
+    clearTimeout(typedTimer); typedTimer = setTimeout(flushTyped, 500);
+    render();
+  }
+  function flushTyped() {
+    clearTimeout(typedTimer);
+    const p = typed; typed = {};
+    if (Object.keys(p).length && remote) remote.write(p);
+  }
+  document.addEventListener("click", flushTyped, true);   // before the tap's own handler
+  document.addEventListener("focusout", flushTyped);
+  addEventListener("pagehide", flushTyped);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) flushTyped(); });
 
-  $("#meSel").addEventListener("change", (e) => pickPerson(e.target.value));
   $("#receipt").addEventListener("change", (e) => {
     if (e.target.id !== "receiptWho") return;
     if (canAdmin()) { receiptWho = e.target.value; render(); }
     else pickPerson(e.target.value);
   });
 
-  // Phones can deliver one tap twice when the page moves under the finger (e.g. the keyboard closing):
-  // a second tap within a moment of the first is ignored. Nobody taps two buttons that fast on purpose.
   let lastTap = 0;
   document.addEventListener("click", async (e) => {
     const b = e.target.closest("[data-act]"); if (!b) return;
@@ -3245,7 +3036,7 @@
     const paths = {};
     switch (b.dataset.act) {
       case "delPerson": {
-        if (state.meta.peopleLocked) return;
+        if (claimedBy(id)) return;   // their phone has picked this name
         const hasPay = Object.values(state.payments).some((pm) => pm.personId === id);
         const hasItems = Object.values(state.items).some((it) => (it.people || {})[id] || (it.units || {})[id]);
         const gone = [hasItems && "what they had", hasPay && "their payments"].filter(Boolean);
@@ -3293,13 +3084,14 @@
         return sheet({ title: name, text: (q > 1 ? q + " × " + money(Math.round(price(it.price) * 100)) + " · " : "") + money(Math.round(price(it.price) * q * 100)),
           body: '<div class="sp">' + allocBar(itemSplit(it)) + "</div>", buttons: [{ label: "Done", value: true, kind: "primary" }] });
       }
+      case "pickMe": return pickPerson(b.dataset.p);
+      case "useApp": return useTheApp();
       case "unlink":
-        if (!(await ask("Unlink " + personName(id) + "?", "The phone that picked this name is released, so the right person can pick it.", "Unlink"))) return;
-        return write({ ["claims/" + id]: null, ["devices/" + claimedBy(id)]: null });
+        if (!(await ask("Free up " + personName(id) + "?", "Someone else can then pick this name.", "Free up name"))) return;
+        return write({ ["claims/" + id]: null, ["devices/" + claimedBy(id)]: null, ["people/" + id + "/monzo"]: null, ["people/" + id + "/revolut"]: null });
       case "claim": return claimUnit(id, null);
       case "unit": return claimUnit(id, b.dataset.p);
       case "split": if (scanMode()) return;   // bills from before: Split with others (below)
-      // falls through: manual mode
       case "msplit": {
         const me = myself(), others = Object.keys(state.items[id].people || {}).filter((p) => p !== me);
         if (!me) {   // just show or hide the names
@@ -3313,9 +3105,6 @@
         splitOpen.add(id);
         return render();
       }
-      // The admin, editing an item: the whole table shares it. A single item is everyone's own claim (so anyone can
-      // still take themselves off); a bigger one is held by one person and pooled, everyone sharing the lot equally.
-      // Pressed again, it's nobody's.
       case "everyone": {
         const it = state.items[id];
         if (!it || !canAdmin()) return;
@@ -3350,11 +3139,9 @@
           const list = (ids) => ids.map(personName).join(" and ");
           if (row.classList.contains("splitting") && shownIds.join() !== savedIds.join()) {
             note("MISMATCH shown=" + shownIds.join("+") + " saved=" + savedIds.join("+"));
-            const details = JSON.stringify({ ua: navigator.userAgent, item: id, shown: shownIds, saved: savedIds, trail, people: Object.keys(state.people), me: myself(), chipsHTML: row.querySelector(".chips").innerHTML.replace(/<svg[\s\S]*?<\/svg>/g, "").slice(0, 600) });
             const pick = await sheet({
               title: "Who had it?", text: "The screen showed " + (list(shownIds) || "nobody") + ", but the bill had " + (list(savedIds) || "nobody") + ". Which is right?",
               buttons: [
-                { label: "Copy details for Claude", value: null, stay: true, run: () => copy(details) },
                 { label: list(savedIds) || "Nobody", value: "saved" },
                 { label: list(shownIds) || "Nobody", value: "shown", kind: "primary" },
               ],
@@ -3366,7 +3153,6 @@
             }
           }
         }
-        // several of it: a row each, so whoever shared one of them can tap that one
         const rows = scanMode() ? splitPaths(id) : null;
         if (rows) { const q = qty(it.qty); write({ ...rows, ["items/" + id + "/draft"]: null }); return toast("Added as " + q + " rows, one each"); }
         write({ ["items/" + id + "/draft"]: null });
@@ -3375,7 +3161,6 @@
       }
       case "toggle": {
         const pid = b.dataset.p, who = state.items[id].people || {}, on = who[pid];
-        // Every item belongs to someone: the last person can only be unticked once someone else is ticked.
         if (on && !Object.keys(who).some((p) => p !== pid && state.people[p])) return toast("Tick who else had it first");
         return write({ ["items/" + id + "/people/" + pid]: on ? null : true });
       }
@@ -3424,17 +3209,10 @@
         write({ ["payments/" + id]: { personId: pm.personId, amount: String(pm.amount), note: String(pm.note || "").trim().slice(0, 40), order: pm.order || Date.now() } });
         return toast((was ? "Payment updated: " : "Payment added: ") + money(Math.round(num(pm.amount) * 100)) + " by " + personName(pm.personId));
       }
-      case "paidRest": return paidTheRest();
-      case "setTotal": {
-        const r = last;
-        if (!(await ask("Set the bill total to " + money(r.totalC) + "?",
-          "Only if you've checked the bill says exactly " + money(r.totalC) + ". Comparing the two is how the app catches a missing or mistyped item.",
-          "Yes, the bill says " + money(r.totalC)))) return;
-        return write({ "meta/billTotal": amt(r.totalC) });
-      }
+      case "paidRest": return paidTheRest(myself() || null);
+      case "setTotal": return askBillTotal("Save");
       case "share": return shareSummary();
       case "shareReceipt": return shareReceipt();
-      // pay for me (see payFor): the asker's phone writes { by }, the payer's adds ok
       case "askPayFor": {
         const who = receiptPerson(), cands = payForOn() ? payForCandidates(who) : [];
         if (!who || !cands.length) return;
@@ -3474,7 +3252,6 @@
       case "lock": {
         const r = last, rem = r.assignedC - r.paidTotal;
         const bad = checks(r).filter((c) => c.ok === false && !c.later);
-        // A missing bill total on its own gets the "Set bill = total" popup below; anything else, see the checklist.
         if (bad.length && !(bad.length === 1 && bad[0].key === "bill")) {
           goTab("split");
           const box = $("#checks");
@@ -3491,23 +3268,16 @@
           : info("Unassigned items", "Some items aren't assigned to anyone yet. Tick who had them first.");
         let billC = r.billC, confirmed = false;
         if (billC === null) {
-          const set = await sheet({
-            title: "Enter the bill total", text: "Type the total printed on the bill (under Bill) so it can be checked against the items.",
-            buttons: [{ label: "Cancel", value: false }, { label: "Set bill = total", value: true, kind: "primary" }],
-          });
-          if (set !== true) return;
-          if (!(await ask("Set the bill total to " + money(r.totalC) + "?",
-            "Only if you've checked the bill says exactly " + money(r.totalC) + ". Comparing the two is how the app catches a missing or mistyped item.",
-            "Yes, the bill says " + money(r.totalC)))) return;
-          write({ "meta/billTotal": amt(r.totalC) });
-          billC = r.totalC; confirmed = true;   // and carry on locking: no need to tap Lock again
+          billC = await askBillTotal("Lock bill");
+          if (billC === null) return;
+          confirmed = true;   // and carry on locking: no need to tap Lock again
         }
         if (billC !== r.totalC) {
           const d = billC - r.totalC;
           return info("Totals don't match", "The bill says " + money(billC) + " but items + service come to " + money(r.totalC) + " (" +
             (d > 0 ? money(d) + " missing" : money(-d) + " too much") + "). Fix the items or service % so they match.");
         }
-        if (rem > 0) return info("Not fully paid", money(rem) + " hasn't been paid by anyone yet. Record who paid the bill with the “paid the rest” button.");
+        if (rem > 0) return info("Not fully paid", money(rem) + " hasn't been paid by anyone yet. Add who paid it under Paid.");
         if (rem < 0) return info("Overpaid", "Payments come to " + money(-rem) + " more than the total. Fix the payments first.");
         const idle = r.people.filter((p) => !r.share[p.id] && !r.paid[p.id]).map((p) => personName(p.id));
         const msg = (idle.length ? idle.join(", ") + (idle.length > 1 ? " have" : " has") + " nothing on the bill.\n\n" : "") +
@@ -3518,17 +3288,23 @@
           if (!me) return;
           write({ "meta/me": me });
         }
-        // Just confirmed the total? Lock straight away, unless there's something worth pointing out first.
         if (!(confirmed && !idle.length) && !(await ask("Lock the bill?", msg, "Lock bill"))) return;
         receiptWho = null;
         return write({ "meta/locked": true });
       }
       case "unlock":
-        if (await ask("Unlock the bill?", "Items can be edited again until you lock it.", "Unlock")) write({ "meta/locked": null });
+      {
+        const pb = state.paidback || {}, ticks = {};
+        Object.keys(pb).forEach((f) => Object.keys(pb[f] || {}).forEach((t) => { ticks["paidback/" + f + "/" + t] = null; }));
+        const n = Object.keys(ticks).length;
+        if (await ask("Unlock the bill?", "Items can be edited again until you lock it." + (n ? " Payments marked as paid back are cleared." : ""), "Unlock"))
+          write(Object.assign({ "meta/locked": null }, ticks));
         return;
+      }
       case "settle": {
-        const text = billId ? "Only do this once everyone has paid. The bill is deleted for everyone and can't be recovered."
-          : "The bill is deleted from this phone and can't be recovered.";
+        const owing = state.meta.locked && last ? [...new Set(last.transfers.filter((t) => !isPaid(t)).map((t) => personName(t.from)))] : [];
+        const still = owing.length ? (owing.length > 1 ? owing.slice(0, -1).join(", ") + " and " + owing[owing.length - 1] + " haven't" : owing[0] + " hasn't") + " paid back yet. " : "";
+        const text = still + (billId ? "The bill is deleted for everyone and can't be recovered." : "The bill is deleted from this phone and can't be recovered.");
         if (!(await ask("Delete “" + billName(state.meta) + "”?", text, billId ? "Delete for everyone" : "Delete", "danger"))) return;
         const id = currentId();
         if (billId) {
@@ -3547,7 +3323,6 @@
     write({ ["people/" + uid()]: { name: "", order: Date.now() } });
     focusLast($("#people"), "input");
   });
-  // Scroll to an item you're still editing and make it flash.
   function showDraft(id, msg) {
     goTab("food");
     const row = $('#items [data-id="' + id + '"]');
@@ -3558,11 +3333,9 @@
     toast(msg);
   }
   $("#addItem").addEventListener("click", async () => {
-    // One item at a time: confirm the one you're on before starting another.
     const open = Object.keys(state.items).find((x) => myDraft(state.items[x]));
     if (open) return showDraft(open, "Confirm this item first");
     const items = sorted(state.items), prev = items[items.length - 1];
-    // A bill that's only on this phone doesn't know who you are yet: ask once, so items default to you.
     if (!billId && !scanMode() && !myself() && Object.keys(state.people).length) {
       const me = await askWhoYouAre();
       if (!me) return;   // every item starts as someone's, so we need to know whose
@@ -3579,7 +3352,6 @@
     write(add);
     focusLast($("#items"), ".name");
   });
-  // Confirm who's at the table, once: after this nobody can be added, removed or renamed.
   $("#confirmPeople").addEventListener("click", async () => {
     if (!canAdmin()) return;
     const people = sorted(state.people), names = people.map((p) => String(p.name || "").trim());
@@ -3588,14 +3360,12 @@
     const dupe = names.find((n, i) => names.findIndex((m) => m.toLowerCase() === n.toLowerCase()) !== i);
     if (dupe) return info("Two people are called " + dupe, "Use different names so everyone can find themselves.");
     const list = names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : names[0];
-    if (!(await ask("Confirm " + names.length + " people?", list + ".\n\nThis can't be changed later: nobody can be added, removed or renamed.", "Confirm"))) return;
+    if (!(await ask("Confirm " + names.length + " people?", list + ".", "Confirm"))) return;
     const p = { "meta/peopleLocked": true };
     if (!state.meta.mode) p["meta/mode"] = "scan";
-    // A bill on this phone also needs to know which person you are, so items start as yours.
-    // (On a shared bill you've already picked your name at the top.)
     if (!billId && !myself()) {
       const me = await sheet({
-        title: "Which one is you?", text: "So your items are ticked to you and the app knows which receipt is yours.",
+        title: "Which one is you?", text: "",
         buttons: people.map((x) => ({ label: String(x.name || "").trim(), value: x.id })).concat([{ label: "Cancel", value: null }]),
       });
       if (!me) return;
@@ -3604,7 +3374,6 @@
     tab = null;   // on to Items
     write(p);
   });
-  // I'm done, for a guest: says so to the admin (their checklist), and points to the Receipt.
   $("#doneBtn").addEventListener("click", async () => {
     const me = meId();
     if (!billId || !me || state.meta.locked) return;
@@ -3615,27 +3384,29 @@
       }
       return replySheet();
     }
-    if (state.done[me]) return info("You're done", "Whoever shared the bill can see you're done. To change anything, tap an item's box, then tap I'm done again.");
+    if (state.done[me]) return info("You're done", "Tapping a box undoes it.");
     if (!last.lines[me].length && !(await ask("You haven't claimed anything", "Done anyway? If you had something, tap the box next to it first.", "I'm done"))) return;
     write({ ["done/" + me]: true });
     const go = await sheet({
-      title: "You're done", text: "Whoever shared the bill can see you're done. Once everyone is, they lock it, and Payments shows what to pay and to whom.",
+      title: "You're done", text: "",
       buttons: [{ label: "Close", value: null }, { label: "See my receipt", value: true, kind: "primary" }],
     });
     if (go) goTab("receipt");
   });
-  // The admin paid: one payment for whatever hasn't been paid yet.
-  $("#paidAll").addEventListener("click", () => paidTheRest());
-  async function paidTheRest() {
+  $("#paidAll").addEventListener("click", () => paidTheRest(myself() || null));
+  $("#paidOther").addEventListener("click", () => paidTheRest());
+  async function paidTheRest(by) {
     const r = compute(), target = r.billC !== null ? r.billC : r.totalC, rem = target - r.paidTotal;
     if (!target) return info("Nothing to pay yet", "Type the bill total, or add the items first.");
     if (rem <= 0) return info("Already fully paid", "Payments already cover the total of " + money(target) + ".");
-    const who = await sheet({
-      title: "Who paid the rest?", text: money(rem) + (r.paidTotal ? ", what's left after the payments already added." : ", the whole bill."),
+    const who = by || await sheet({
+      title: "Who paid " + money(rem) + "?", text: r.paidTotal ? "What's left after the payments already added." : "The whole bill.",
       buttons: sorted(state.people).map((p) => ({ label: personName(p.id), value: p.id })).concat([{ label: "Cancel", value: null }]),
     });
     if (!who) return;
-    write({ ["payments/" + uid()]: { personId: who, amount: amt(rem), note: r.paidTotal ? "The rest" : "Whole bill", order: Date.now() } });
+    const pid = uid();
+    await write({ ["payments/" + pid]: { personId: who, amount: amt(rem), note: r.paidTotal ? "The rest" : "Whole bill", order: Date.now() } });
+    if (by) toast(personName(who) + " paid " + money(rem), () => write({ ["payments/" + pid]: null }));
   }
 
   $("#checks").addEventListener("click", (e) => {
@@ -3652,21 +3423,14 @@
     const target = go === "paid" ? $("#paymentsCard") : $("#itemsCard");
     if (!target.hidden && getComputedStyle(target).display !== "none") target.scrollIntoView({ behavior: "smooth", block: "start" });
   });
-  // The Tutorial, for a guest: five steps (claim, share, claim more shares, take yourself off, see how an item's split), each with a little looping picture of an item's row being tapped (drawn
-  // here, in the page: no image files), under it what the tap does. Next walks through them, and so does a swipe to
-  // the left (to the right goes back); the dots jump. It doesn't swipe down to close, so a sideways swipe that drifts
-  // down can't lose it: Got it, or a tap outside, closes it. It opens by itself the first time a guest sees a bill's
-  // items (once they've said who they are), and from the ? after that.
   function howToClaim() {
     const me = meId(), other = sorted(state.people).map((p) => p.id).find((id) => id !== me);
     const av = (pid, cls) => '<span class="av sm ' + (cls || "") + '" style="--c:' + (pid ? colorOf(pid) : "#999") + '">' + esc(pid ? avLabel(pid) : "?") + "</span>";
-    // a row: the box (what it says before and after the tap), the item, who has it, its price, and the finger
     const demo = (kind, before, after, under = "") => '<div class="how-demo how-' + kind + '"><div class="how-row">' +
       '<span class="claim"><b class="how-a">' + before + "</b>" + (Array.isArray(after) ? after.map((t, i) => '<b class="how-s' + (i + 1) + '">' + t + "</b>").join("") : '<b class="how-b">' + after + "</b>") + "</span>" +
       '<span class="how-name">Burrata</span><span class="who"><span class="stack">' + (kind === "claim" ? "" : av(other)) + av(me, "how-me") + "</span>" +
       (kind === "who" ? '<i class="how-tap"></i>' : "") + "</span>" +
       '<span class="how-price">' + esc(money(DEMO)) + "</span></div>" + (kind === "who" ? "" : '<i class="how-tap"></i>') + under + "</div>";
-    // the item's bar (as allocBar draws it): your part and theirs, with what each costs
     const DEMO = wholeOnly() ? 120000 : 950, them = other ? esc(personName(other)) : "Them";   // the Burrata: £9.50, or ¥1200
     const bar = (mine, theirs, of) => {
       const c = splitWeighted(DEMO, ["a", "b"], { a: mine, b: theirs }, {});
@@ -3674,9 +3438,7 @@
         '<div class="d-names"><span class="me" style="flex:' + mine + ' 1 0">You ' + mine + "/" + of + "<b>" + esc(money(c.a)) + "</b></span>" +
         '<span style="flex:' + theirs + ' 1 0">' + them + " " + theirs + "/" + of + "<b>" + esc(money(c.b)) + "</b></span></div>";
     };
-    // what a tap on the avatars shows: half each
     const split = '<div class="how-split how-b">' + bar(1, 1, 2) + "</div>";
-    // what holding the box brings up: the shares sheet, 2 typed in and then 3, and what each comes to (2/3, then 3/4)
     const shares = '<div class="how-sheet how-b"><span class="how-field"><b class="how-s1">2</b><b class="how-s2">3</b></span><div class="how-sbar">' +
       '<div class="how-s1">' + bar(2, 1, 3) + '</div><div class="how-s2">' + bar(3, 1, 4) + "</div></div></div>";
     tutorial([
@@ -3687,9 +3449,6 @@
       [demo("who", "1/2", "1/2", split), "Tap the avatars next to an item to see how it's split so far."],
     ]);
   }
-  // The offline Tutorial, the same way: the bill's code from the admin's phone to yours, your code back, and the copy
-  // turning into the live bill. It opens by itself the first time this phone opens an offline copy, and from the ?.
-  // Drawn in the page like the other, so it's there with no signal.
   function offlineTutorial() {
     const qr = '<svg class="how-qr" viewBox="0 0 21 21"><path d="M2 2h5v5H2zM14 2h5v5h-5zM2 14h5v5H2z" fill="none" stroke="currentColor" stroke-width="2"/>' +
       '<path d="M9 1h2v3H9zM9 6h3v2H9zM9 9h2v3H9zM13 9h3v2h-3zM17 9h3v2h-3zM1 9h3v2H1zM5 9h2v2H5zM9 14h2v2H9zM13 13h2v3h-2zM16 16h4v2h-4zM13 18h2v2h-2zM9 18h2v2H9z" fill="currentColor"/></svg>';
@@ -3702,7 +3461,6 @@
       [live, "Once your phone has signal again, it joins the live bill by itself."],
     ]);
   }
-  // A Tutorial sheet: [[picture, words], …], one step at a time.
   function tutorial(steps) {
     let step = 0;
     const show = (from = 0) => {   // from: -1 or 1, the side the step comes in from
@@ -3728,7 +3486,6 @@
       const i = [...e.currentTarget.children].indexOf(e.target.closest("button"));
       if (i >= 0 && i !== step) { const from = i > step ? 1 : -1; step = i; show(from); }
     });
-    // a swipe: mostly sideways and far enough, left for the next step, right for the one before
     const how = $("#mBody .how");
     let x0 = null, y0 = 0;
     how.addEventListener("pointerdown", (e) => { if (e.isPrimary) { x0 = e.clientX; y0 = e.clientY; } });
@@ -3755,11 +3512,10 @@
     const open = payDraftOpen();
     if (open) return showPayDraft(open, "Confirm this payment first");
     const first = sorted(state.people)[0];
-    payDrafts[uid()] = { personId: meId() || (first ? first.id : ""), amount: "", note: "Deposit", order: Date.now() };
+    payDrafts[uid()] = { personId: meId() || (first ? first.id : ""), amount: "", note: "", order: Date.now() };
     render();
     focusLast($("#payments"), '[data-f="amount"]');
   });
-  // Point at the payment waiting for its Confirm.
   function showPayDraft(id, msg) {
     goTab("payments");
     const row = $("#payments").querySelector('[data-id="' + id + '"]');
@@ -3776,41 +3532,10 @@
   $("#scanBtn").addEventListener("click", () => $("#scanFile").click());
   $("#scanFile").addEventListener("change", (e) => { const f = e.target.files[0]; e.target.value = ""; scanReceipt(f); });
 
-  // Light/dark: follows the phone until you pick one here.
-  function isDark() {
-    const t = document.documentElement.dataset.theme;
-    return t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
-  }
-  function paintTheme() {
-    const dark = isDark();
-    const btn = $("#themeBtn"); if (btn) btn.innerHTML = dark ? ICON.sun : ICON.moon;
-    document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", dark ? "#0b0b0c" : "#f2f1ec"));
-  }
-  $("#themeBtn")?.addEventListener("click", () => {
-    const next = isDark() ? "light" : "dark";
-    document.documentElement.dataset.theme = next;
-    lsSet("vittyverse-theme", next);
-    paintTheme();
-  });
-  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", paintTheme);
-  paintTheme();
-  // One light/dark setting for the whole VittyVerse: re-read it when this page comes back into view
-  // (e.g. the Back button from another app) or when another tab changes it.
-  const syncTheme = () => {
-    let t = null;
-    try { t = localStorage.getItem("vittyverse-theme"); } catch (e) {}
-    if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
-    paintTheme();
-  };
-  addEventListener("pageshow", syncTheme);
-  addEventListener("storage", (e) => { if (e.key === "vittyverse-theme") syncTheme(); });
   $("#billSwitch").addEventListener("click", openBills);
   $("#homeNew").addEventListener("click", newBill);
   $("#homeJoin").addEventListener("click", joinBill);
 
-  // Add to Home Screen: Android and desktop Chrome can install the app straight away (the browser's own prompt);
-  // iPhone and iPad can't be asked from a page, so the button shows the two steps. Hidden once installed, and in
-  // browsers that can't add it.
   $("#homeMade").innerHTML = VV.madeWith();   // house rule: the VittyVerse signature (here, as Splitter has no Settings)
 
   (function addToHomeScreen() {
@@ -3832,7 +3557,6 @@
   })();
   $("#homeBtn").addEventListener("click", () => { if (!home) goHome(); });
   $("#homePay").addEventListener("click", (e) => { if (e.target.closest("[data-pay]")) editPayLinks(PHONE); });
-  // this bill's currency (the admin's): starts as the last one picked, and the next new bill starts in this one
   $("#billCur").addEventListener("change", (e) => {
     const c = e.target.value;
     if (!own(CURRENCIES, c) || !canAdmin() || c === state.meta.currency) return;
@@ -3847,15 +3571,12 @@
   });
   window.addEventListener("hashchange", () => location.reload());
 
-  // If something unexpected breaks, say so (and what) instead of failing silently.
-  window.addEventListener("error", (e) => toast("Something went wrong: " + String(e.message || e.error || "unknown").slice(0, 120)));
+  window.addEventListener("error", (e) => { note("error: " + String(e.message || e.error || "unknown").slice(0, 200)); toast("Something went wrong. Pull down to reload"); });
   window.addEventListener("unhandledrejection", (e) => {
     const m = String((e.reason && e.reason.message) || e.reason || "");
-    if (m && !/permission|network|offline|app ?check|recaptcha/i.test(m)) toast("Something went wrong: " + m.slice(0, 120));
+    if (m && !/permission|network|offline|app ?check|recaptcha/i.test(m)) { note("rejection: " + m.slice(0, 200)); toast("Something went wrong. Pull down to reload"); }
   });
 
-  // ---------- start ----------
-  // Earlier versions kept a single bill on the phone; move it into the list.
   function migrate() {
     if (lsGet(BILLS)) return;
     const list = [], oldLocal = lsGet("bill-splitter-v2"), oldShared = lsGet("bill-splitter-shared");
@@ -3877,19 +3598,23 @@
   }
   pruneLocalBills();
   if (home) render();
-  if (window.FIREBASE_CONFIG) pruneGoneBills();   // also preloads Firebase so "Share" is instant
+  if (window.FIREBASE_CONFIG) pruneGoneBills();
 
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
     navigator.serviceWorker.register("sw.js").catch(() => {});
   }
-  // pull down: the newest Splitter (a shared bill is already live); never over a payment still being typed
-  VV.pullToRefresh(document.querySelector("main"), null, { say: toast, ready: () => !payDraftOpen() });
+  VV.pullToRefresh(document.querySelector("main"), null, { say: toast, ready: () => !payDraftOpen() && !unsaved });
 
-  // the header stays at the top; once the bill's big name has scrolled under it, the name shows small in it
   const head = document.querySelector("main > header"), titleRow = document.querySelector(".title-row"), navTitle = $("#navTitle"), billTitle = $("#billTitle");
+  let navQueued = false;
   const navSmall = () => {
-    navTitle.textContent = billTitle.textContent;
-    document.body.classList.toggle("navsmall", !document.body.classList.contains("home") && titleRow.getBoundingClientRect().bottom < head.getBoundingClientRect().bottom + 4);
+    if (navTitle.textContent !== billTitle.textContent) navTitle.textContent = billTitle.textContent;
+    if (navQueued) return;
+    navQueued = true;
+    requestAnimationFrame(() => {
+      navQueued = false;
+      document.body.classList.toggle("navsmall", !document.body.classList.contains("home") && titleRow.getBoundingClientRect().bottom < head.getBoundingClientRect().bottom + 4);
+    });
   };
   addEventListener("scroll", navSmall, { passive: true });
   addEventListener("hashchange", navSmall);
