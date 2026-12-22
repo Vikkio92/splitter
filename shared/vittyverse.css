@@ -478,10 +478,13 @@ main .checkrow { background: none; border-radius: 0; padding: 12px 0; border-bot
 /* Feedback that something changed (VV.enter, VV.flash, VV.pulse in vittyverse.js), on the thing that changed: a new row
    rises in, a row whose contents changed glows briefly in the app's accent, a number that changed gives a small bump. */
 .vv-enter { animation: vv-enter .28s cubic-bezier(.2, .8, .2, 1) both; }
-.vv-flash { animation: vv-flash .9s ease-out; }
+/* The glow is its own rounded shape behind the row, a little wider than it and clear of the lines between rows, so a
+   flat row on the page (no box of its own) still lights up with the suite's rounded corners. */
+.vv-flash { position: relative; isolation: isolate; }
+.vv-flash::after { content: ""; position: absolute; inset: 3px -10px; z-index: -1; border-radius: var(--r); background: color-mix(in srgb, var(--accent) 34%, var(--surface)); opacity: 0; animation: vv-flash .9s ease-out; pointer-events: none; }
 .vv-pulse { animation: vv-pulse .34s cubic-bezier(.2, .8, .2, 1); transform-origin: left center; }
 @keyframes vv-enter { from { opacity: 0; transform: translateY(8px); } }
-@keyframes vv-flash { from { background-color: color-mix(in srgb, var(--accent) 34%, var(--surface)); } }
+@keyframes vv-flash { from { opacity: 1; } }
 @keyframes vv-pulse { 40% { transform: scale(1.05); } }
 /* progress (house rule 17): a thin rounded track with a fill in the app's colour, under what it's the progress of (a
    book read so far, an episode or film half-watched) or for a download or import. Never thinner, never inside a picture;
