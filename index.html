@@ -173,7 +173,7 @@
   const BILLS = "splitter-bills";          // every bill this phone has made or opened (see bills())
   const CURRENT = "splitter-current";      // id of the bill that's open
   const LOCAL_PREFIX = "splitter-local:";  // + id -> a bill that lives only on this phone
-  const HOME_CUR = "splitter-currency";     // the currency new bills start in (the Bills screen sets it)
+  const HOME_CUR = "splitter-currency";     // the currency new bills start in: the one last picked for a bill
   // The currencies a bill can be in: its symbol, and the code a payment app wants.
   const CURRENCIES = { "£": "GBP", "$": "USD", "€": "EUR", "¥": "JPY" };
   const KEYS = "bill-splitter-key:";       // + bill id -> admin key, if this device is an admin
@@ -509,7 +509,7 @@
   function defaultCurrency() { const c = lsGet(HOME_CUR); return own(CURRENCIES, c) ? c : "£"; }
   function createLocalBill() {
     const id = uid(), bill = emptyBill();
-    bill.meta.currency = defaultCurrency();   // the Bills screen's currency, until the bill's own Setup says otherwise
+    bill.meta.currency = defaultCurrency();   // the last one picked, until this bill's Setup says otherwise
     lsSet(LOCAL_PREFIX + id, JSON.stringify(bill));
     upsertBill({ id, kind: "local", name: "", expires: Date.now() + LIFETIME });
     return id;
@@ -586,8 +586,7 @@
     const sp = savedPay(), apps = Object.keys(sp).map((k) => PAY_APPS[k].name + " @" + sp[k]).join(" · ");
     setHTML($("#homePay"), '<div class="subhead">Get paid</div><div class="bill-row" data-pay role="button" tabindex="0">' +
       '<span class="bill-ico">' + ICON.card + '</span><span class="bill-txt"><b>' + (apps ? esc(apps) : "Add your Monzo or Revolut") + "</b><small>" +
-      (apps ? "Added to every bill you're on" : "Friends who owe you pay in one tap") + "</small></span></div>" +
-      '<label class="cur-line"><span>Currency for new bills</span><select class="cur-pick" id="homeCur" aria-label="Currency for new bills">' + curOptions(defaultCurrency()) + "</select></label>");
+      (apps ? "Added to every bill you're on" : "Friends who owe you pay in one tap") + "</small></span></div>");
   }
   // £ $ € ¥ for a small dropdown, the one in use picked
   function curOptions(on) {
@@ -3624,13 +3623,12 @@
   $("#codePill").addEventListener("click", () => copy(state.meta.code));
   $("#homeBtn").addEventListener("click", () => { if (!home) goHome(); });
   $("#homePay").addEventListener("click", (e) => { if (e.target.closest("[data-pay]")) editPayLinks(PHONE); });
-  // new bills start in this currency; bills already made keep theirs
-  $("#homePay").addEventListener("change", (e) => { if (e.target.id === "homeCur" && own(CURRENCIES, e.target.value)) { lsSet(HOME_CUR, e.target.value); renderHome(); } });
-  // this bill's currency (the admin's): starts as the Bills screen's, changed here for just this bill
+  // this bill's currency (the admin's): starts as the last one picked, and the next new bill starts in this one
   $("#billCur").addEventListener("change", (e) => {
     const c = e.target.value;
     if (!own(CURRENCIES, c) || !canAdmin() || c === state.meta.currency) return;
     write({ "meta/currency": c });
+    lsSet(HOME_CUR, c);
   });
   $("#homeList").addEventListener("click", (e) => {
     const t = e.target.closest("[data-pick]");

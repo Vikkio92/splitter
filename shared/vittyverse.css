@@ -1115,11 +1115,9 @@ html:where([data-app="splitter"]).sheet-open, html:where([data-app="splitter"]).
 :where([data-app="splitter"]) .d-names span.left.tight { position: relative; overflow: visible; padding-right: 0; }
 :where([data-app="splitter"]) .d-names span.left.tight b { position: absolute; right: 0; top: 0; }
 
-/* currency: £ $ € ¥ as a small dropdown, beside the Bill heading in Setup (just that bill) and in a line on the Bills
-   screen (what new bills start in) */
+/* currency: £ $ € ¥ as a small dropdown beside the Bill heading in Setup */
 :where([data-app="splitter"]) select.cur-pick { width: auto; min-height: 0; padding: 4px 28px 4px 10px; font: 600 16px var(--display-font); background-color: var(--surface); background-position: right 8px center; background-size: 14px; border-radius: 8px; }
 :where([data-app="splitter"]) select.cur-pick:disabled { opacity: 1; background-image: none; padding-right: 10px; }
-:where([data-app="splitter"]) .cur-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0 0; font-size: 13px; color: var(--muted); }
 
 /* a share of one item, as it's typed: the hero's bar (.d-split, .d-names) for just that item */
 :where([data-app="splitter"]) .sp { margin-top: 18px; min-height: 64px; }
