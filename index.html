@@ -2591,12 +2591,13 @@
     if (!r) return setHTML(box, "");
     const target = r.billC !== null ? r.billC : r.totalC, rem = target - r.paidTotal;
     if (!target && !r.paidTotal) return setHTML(box, "");
-    const by = r.people.filter((p) => r.paid[p.id] > 0).sort((a, b) => r.paid[b.id] - r.paid[a.id]);
+    const by = r.people.filter((p) => r.paid[p.id] > 0).sort((a, b) => r.paid[b.id] - r.paid[a.id]).map((p) => p.id === myself() ? "you" : personName(p.id));
     const pct = target > 0 ? Math.max(0, Math.min(100, (r.paidTotal / target) * 100)) : 100;
-    setHTML(box, '<div class="ps-top"><span><small>Bill</small><b>' + money(target) + "</b></span><span><small>Paid</small><b>" + money(r.paidTotal) + "</b></span>" +
-      '<span class="' + (rem === 0 ? "ok" : rem < 0 ? "over" : "") + '"><small>' + (rem < 0 ? "Too much" : "To go") + "</small><b>" + (rem === 0 ? ICON.check : money(Math.abs(rem))) + "</b></span></div>" +
+    // the bill leads; what's paid (and by whom) and what's left sit under the bar, smaller
+    setHTML(box, '<div class="ps-bill"><small>Bill</small><b>' + bigMoney(target) + "</b></div>" +
       '<div class="ps-bar"><i style="width:' + pct.toFixed(1) + '%"></i></div>' +
-      (by.length ? '<div class="ps-by">' + by.map((p) => '<span>' + avatar(p.id, true) + esc(p.id === myself() ? "You" : personName(p.id)) + "<b>" + money(r.paid[p.id]) + "</b></span>").join("") + "</div>" : ""));
+      '<div class="ps-sub"><span><b>' + money(r.paidTotal) + "</b> paid" + (by.length ? " by " + esc(by.length > 1 ? by.slice(0, -1).join(", ") + " and " + by[by.length - 1] : by[0]) : "") + "</span>" +
+      '<span class="' + (rem === 0 ? "ok" : rem < 0 ? "over" : "") + '">' + (rem === 0 ? "All paid" : "<b>" + money(Math.abs(rem)) + "</b> " + (rem < 0 ? "too much" : "to go")) + "</span></div>");
   }
   // a ticked payment: Paid, and Undo for whoever can change it
   function paidMark(t) {
