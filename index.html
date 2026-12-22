@@ -95,7 +95,7 @@
     <p class="legal">Protected by reCAPTCHA. Google's <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Privacy Policy</a> and <a href="https://policies.google.com/terms" target="_blank" rel="noopener">Terms of Service</a> apply.</p>
   </section>
 
-  <section class="display" id="display" data-tab="setup"></section>
+  <section class="display" id="display" data-tab="setup" data-gtab="receipt"></section>
 
   <section class="card" id="receipt" data-tab="split" data-gtab="receipt" hidden></section>
 
@@ -994,13 +994,32 @@
     if (!it || !pid || !canClaim()) return;
     if (!single(it)) return toast("Tap the box once for each one you had");
     const on = sharersOf(it).includes(pid), now = on ? shareOf(it, pid) : 0;
-    const raw = await sheet({
-      title: self ? "How many shares are you claiming?" : "How many shares is " + personName(pid) + " claiming?",
-      text: (String(it.name || "").trim() || "This item") + " is split by shares, one each. Paying for someone who isn't on the app as well? " +
-        "Claim 2 (or more). 0 takes " + (self ? "you" : "them") + " off it.",
-      input: { value: String(now > 1 ? now : 2), placeholder: "e.g. 2", numeric: true, max: 2 },
+    const name = String(it.name || "").trim() || "this", cost = price(it.price) * qty(it.qty) * 100;
+    // what the number comes to, as it's typed: the hero's bar for this item, a slice per person (theirs in lime),
+    // each with their part (2/3) and what it costs
+    const others = sharersOf(it).filter((x) => x !== pid).map((x) => ({ id: x, n: shareOf(it, x) }));
+    const preview = (t) => {
+      const n = /^[0-9]{1,2}$/.test(String(t).trim()) ? Number(String(t).trim()) : null;
+      if (n === null) return '<div class="sp"></div>';
+      const all = (n ? [{ id: pid, n, me: true }] : []).concat(others), total = all.reduce((a, x) => a + x.n, 0);
+      const ids = all.map((x) => x.id), c = total ? splitWeighted(Math.round(cost), ids, Object.fromEntries(all.map((x) => [x.id, x.n])), {}) : {};
+      const w = (x) => "flex:" + x.n + " 1 0";
+      return '<div class="sp">' + (n ? "" : '<p class="sp-off">' + (self ? "You're off it" : esc(personName(pid)) + " is off it") + "</p>") +
+        (total ? '<div class="d-split">' + all.map((x) => '<i class="' + (x.me ? "me" : "") + '" style="' + w(x) + '"></i>').join("") + "</div>" +
+          '<div class="d-names">' + all.map((x) => '<span class="' + (x.me ? "me" : "") + '" style="' + w(x) + '">' +
+            (x.n / total >= 0.13 ? (x.me && self ? "You" : esc(personName(x.id))) + " " + x.n + "/" + total + "<b>" + money(c[x.id]) + "</b>" : "") + "</span>").join("") + "</div>" : "") +
+        "</div>";
+    };
+    const first = String(now > 1 ? now : 2);
+    const asked = sheet({
+      title: "How much of " + (String(it.name || "").trim() ? "the " + name : "it") + " is " + (self ? "yours?" : personName(pid) + "'s?"),
+      input: { value: first, placeholder: "Shares", numeric: true, max: 2 },
+      body: preview(first),
       buttons: [{ label: "Cancel", value: null }, { label: "Confirm", value: true, kind: "primary" }],
     });
+    $("#mInput").oninput = (e) => { $("#mBody").innerHTML = preview(e.target.value); };
+    const raw = await asked;
+    $("#mInput").oninput = null;
     if (raw === null) return;
     const t = String(raw).trim(), n = Number(t);
     if (!/^[0-9]{1,2}$/.test(t)) return toast("Type a whole number, like 2");

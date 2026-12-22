@@ -853,7 +853,7 @@ html:where([data-app="splitter"]) { -webkit-text-size-adjust: 100%; }
 :where([data-app="splitter"]) .banner.owed { background: var(--owed-bg); color: var(--owed); }
 :where([data-app="splitter"]) .banner.settled { background: var(--surface-2); color: var(--text); }
 :where([data-app="splitter"]) body.is-locked .edit { display: none !important; }
-:where([data-app="splitter"]) body.guest .admin-card, :where([data-app="splitter"]) body.guest #shareLink, :where([data-app="splitter"]) body.guest #display, :where([data-app="splitter"]) body.guest #results { display: none !important; }
+:where([data-app="splitter"]) body.guest .admin-card, :where([data-app="splitter"]) body.guest #shareLink, :where([data-app="splitter"]) body.guest #results { display: none !important; }
 :where([data-app="splitter"]) body.guest.unpicked .edit { display: none !important; }
 /* a confirmed item is a tile like the rest, the same size whatever state it's in, so the text never moves */
 :where([data-app="splitter"]) .item.locked { border-radius: 14px; padding: 10px 12px; }
@@ -1079,6 +1079,10 @@ html:where([data-app="splitter"]).sheet-open, html:where([data-app="splitter"]).
 /* a narrow unclaimed slice at the end: its amount reads leftwards from the bar's end instead of being cut off */
 :where([data-app="splitter"]) .d-names span.left.tight { position: relative; overflow: visible; padding-right: 0; }
 :where([data-app="splitter"]) .d-names span.left.tight b { position: absolute; right: 0; top: 0; }
+
+/* a share of one item, as it's typed: the hero's bar (.d-split, .d-names) for just that item */
+:where([data-app="splitter"]) .sp { margin-top: 18px; min-height: 64px; }
+:where([data-app="splitter"]) .sp-off { margin: 0 0 12px; font-weight: 600; }
 
 /* Split: a row per person (you in lime) with their share, and their balance as a signed amount once it all adds up */
 :where([data-app="splitter"]) .person.me .pname { color: var(--accent-ink); }
