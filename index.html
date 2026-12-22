@@ -744,6 +744,7 @@
     const net = last.net[me], adm = state.meta.admin && state.people[state.meta.admin] ? personName(state.meta.admin) : "The admin";
     const outs = last.transfers.filter((t) => t.from === me);
     const text = last.payer[me] ? personName(last.payer[me]) + " is paying your share." :
+      net > 0 && outs.length && outs.every(isPaid) ? "You've paid " + namesList(outs.map((t) => t.to)) + "." :
       net > 0 ? "You pay " + money(last.due[me]) + (outs.length ? " to " + namesList(outs.map((t) => t.to)) : "") + "." :
       net < 0 ? "You get " + money(-net) + " back." : "You're all square.";
     sheet({ title: adm + " finished the bill", text, buttons: [{ label: "Later", value: null }, { label: "Settle up", value: true, kind: "primary" }] })
