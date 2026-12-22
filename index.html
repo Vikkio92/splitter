@@ -1518,13 +1518,20 @@
   async function joinBill() {
     if (!window.FIREBASE_CONFIG) return info("Sharing isn't set up", "Add your Firebase settings to firebase-config.js (see README).");
     const raw = await sheet({
-      title: "Join a bill", text: "Enter the code you were given.",
+      title: "Join a bill", text: "Enter the code or paste the link you were given.",
       input: { placeholder: "e.g. K7QH 2MXP", caps: true },
       body: '<button class="btn wide-btn" data-pick="@scan">' + ICON.qr + "Scan code</button>",
       buttons: [{ label: "Cancel", value: null }, { label: "Join", value: true, kind: "primary" }],
     });
     if (raw === null) return;
     if (raw === "@scan") return scanBill();
+    // a pasted bill link (an admin link too): the home-screen app can't open links, so this is how it gets them
+    const link = String(raw).match(/#b=([a-z0-9]{16,32})(?:&k=([a-z0-9]{16,}))?/i);
+    if (link && window.FIREBASE_CONFIG) {
+      const id = link[1].toLowerCase();
+      upsertBill({ id, kind: "shared" });
+      return switchTo(id, link[2] && link[2].toLowerCase());
+    }
     const code = raw.toUpperCase().replace(/[^A-Z0-9]/g, "");
     if (code.length !== 8 && code.length !== 6) return info("That code doesn't look right", "Codes are 8 letters and numbers.");
     let id;
@@ -3059,7 +3066,8 @@
         '<div class="who">' + (g.to === me ? "You get" : esc(personName(g.to)) + " gets") + "<small>" + (state.meta.locked ? g.from.filter(isPaid).length + " of " + g.from.length + " paid" :
           "from " + g.from.length + (g.from.length > 1 ? " people" : " person")) + "</small></div>" +
         "<b>" + money(g.amt) + "</b></div>" +
-        g.from.map((t) => '<div class="xg-from' + (t.from === me ? " me" : "") + (isPaid(t) ? " paid" : "") + '">' + avatar(t.from, true) + "<span>" + (t.from === me ? "You" : esc(personName(t.from))) + "</span><b>" + money(t.amt) + "</b>" + forWho(t.from) + "</div>").join("") +
+        g.from.map((t) => '<div class="xg-from' + (t.from === me ? " me" : "") + (isPaid(t) ? " paid" : "") + '">' + avatar(t.from, true) + "<span>" + (t.from === me ? "You" : esc(personName(t.from))) +
+          (isPaid(t) ? '<i class="pill-paid">Paid</i>' : "") + "</span><b>" + money(t.amt) + "</b>" + forWho(t.from) + "</div>").join("") +
         "</div>").join("");   // forWho: "(for Mathilde and Michael)", a line of its own, under
     }
     const canLock = canAdmin() && !state.meta.locked, toFix = checks(r).filter((c) => c.ok === false && !c.later).length;
