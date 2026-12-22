@@ -61,8 +61,6 @@
     <div class="head-actions">
     <button class="icon-btn" id="helpBtn" aria-label="Tutorial" hidden><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1.9-1.1 1.8M12 16.5v.01"/></svg></button>
       <button class="icon-btn" id="shareLink" aria-label="Share this bill"><svg class="i" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></button>
-      <button class="icon-btn" id="joinBill" aria-label="Join a bill"><svg class="i" viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/></svg></button>
-      <button class="icon-btn" id="newBill" aria-label="New bill"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
     </div>
   </header>
 
@@ -73,11 +71,7 @@
 
   <div class="bar" id="sharedBar" hidden>
     <span class="live" id="dot"></span><span id="statusText">Connecting…</span>
-    <span class="role" id="role"></span>
-    <button class="role code" id="codePill" aria-label="Copy the join code" hidden></button>
-    <button class="icon-btn" id="adminLink" aria-label="Admin link" hidden><svg class="i" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3M16 7l3 3"/></svg></button>
     <label class="me">You are <select id="meSel"></select></label>
-    <button class="btn small" id="myMonzo" hidden></button>
   </div>
 
   <section id="home">
@@ -97,6 +91,7 @@
 
   <section class="display" id="display" data-tab="setup" data-ltab="receipt"></section>
 
+  <section class="card" id="settleUp" data-tab="split" data-gtab="payments" data-ltab="payments" hidden></section>
   <section class="card" id="receipt" data-tab="split" data-gtab="receipt" data-ltab="receipt" hidden></section>
 
   <section class="card edit admin-card" data-sec="meta" id="billCard" data-tab="setup">
@@ -189,6 +184,7 @@
 
   const ICON = {
     x: '<svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+    key: '<svg class="i" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3M16 7l3 3"/></svg>',
     arrow: '<svg class="i arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
     chev: '<svg class="i chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>',
     card: '<svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h3"/></svg>',
@@ -555,10 +551,13 @@
   // since the bill opened. A locked bill has Receipt, Everyone and Payments for the admin; for a guest it is one page.
   let tab = null;
   const guestTabs = () => !!billId && !isAdmin;
-  const lockedTabs = () => !!state.meta.locked && !guestTabs();   // a locked bill, the admin's: Receipt, Everyone, Payments
-  const tabbed = () => !home && loaded && (!state.meta.locked || lockedTabs()) && (isAdmin || !!meId());
-  const tabsFor = () => (lockedTabs() ? ["receipt", "everyone", "payments"] : guestTabs() ? ["food", "receipt"] : ["setup", "food", "payments", "split"]);
-  const tabNow = () => (tab && tabsFor().includes(tab) ? tab : lockedTabs() ? "receipt" : guestTabs() || state.meta.peopleLocked ? "food" : "setup");
+  // A locked bill: the admin's tabs are Receipt, Everyone and Payments; a guest's, Receipt and Payments. Payments is
+  // Settle up (what's left to pay or collect), and for the admin who pays whom; Receipt is the itemised receipt.
+  const lockedTabs = () => !!state.meta.locked && !guestTabs();
+  const tabbed = () => !home && loaded && (isAdmin || !!meId());
+  const tabsFor = () => (lockedTabs() ? ["receipt", "everyone", "payments"] : guestTabs() ? (state.meta.locked ? ["receipt", "payments"] : ["food", "receipt", "payments"])
+    : ["setup", "food", "payments", "split"]);
+  const tabNow = () => (tab && tabsFor().includes(tab) ? tab : state.meta.locked ? "payments" : guestTabs() || state.meta.peopleLocked ? "food" : "setup");
   // Something on another tab needs looking at (an item still being edited, the bill total): go there first.
   function goTab(t) { if (tabbed() && tabNow() !== t) { tab = t; render(); } }
   function goHome() {
@@ -747,8 +746,8 @@
     const text = last.payer[me] ? personName(last.payer[me]) + " is paying your share." :
       net > 0 ? "You pay " + money(last.due[me]) + (outs.length ? " to " + namesList(outs.map((t) => t.to)) : "") + "." :
       net < 0 ? "You get " + money(-net) + " back." : "You're all square.";
-    sheet({ title: adm + " finished the bill", text, buttons: [{ label: "Later", value: null }, { label: "See receipt", value: true, kind: "primary" }] })
-      .then((go) => { if (go) goTab("receipt"); });
+    sheet({ title: adm + " finished the bill", text, buttons: [{ label: "Later", value: null }, { label: "Settle up", value: true, kind: "primary" }] })
+      .then((go) => { if (go) goTab("payments"); });
   }
   function payLinkSheet(kind, to, cents, from) {
     const link = kind === "monzo" ? monzoLink(to, cents) : revolutLink(to, cents);
@@ -1508,13 +1507,15 @@
     const code = state.meta.code, url = shareUrl(false);
     const offline = isAdmin && scanMode() && !state.meta.locked
       ? '<button class="btn wide-btn" data-pick="@offline">' + ICON.qr + "Offline code</button>" : "";
-    const body = (code ? '<p class="code-label">Join code</p><div class="code-big">' + formatCode(code) + "</div>" : "") + offline || null;
+    const adminBtn = isAdmin && adminKey ? '<button class="btn wide-btn" data-pick="@admin">' + ICON.key + "Admin link</button>" : "";
+    const body = (code ? '<p class="code-label">Join code</p><div class="code-big">' + formatCode(code) + "</div>" : "") + offline + adminBtn || null;
     const text = "Join my bill on Splitter.ino" + (code ? " with code " + formatCode(code) + "," : "") + " or open:";
     const buttons = [{ label: "Copy link", value: true, run: () => copyLink(url), stay: true }];
     if (navigator.share) buttons.push({ label: "Share…", value: true, kind: "primary", icon: ICON.share, run: () => navigator.share({ title: "Splitter.ino", text, url }).catch(() => {}) });
     else buttons.push({ label: "Done", value: true, kind: "primary" });
     const v = await sheet({ title: "Invite friends", text: "Send the link, or have them tap Join bill and enter the code.", body, link: url, buttons });
     if (v === "@offline") offlineSheet();
+    if (v === "@admin") adminLinkSheet();
     return v;
   }
 
@@ -2217,32 +2218,26 @@
     btn.replaceChildren(...(apps ? [mk("span", "tk"), apps.includes("&") ? "Both" : apps] : [pid ? "Pay links" : ""]));
   }
 
+  const billStatusText = () => isOffline() ? "Offline copy" : !loaded ? "Connecting…" : online ? "Live" : "Offline · will sync";
   function renderBar() {
+    // "Vittorio · Admin" / "Marco · Guest" under the bill's name, and on a shared bill whether it's live:
+    // "Vittorio · Admin · ● Live"
+    const meNow = myself();
+    setHTML($("#whoami"), esc((meNow ? personName(meNow) + " · " : "") + (billId && !isAdmin ? "Guest" : "Admin")) +
+      (billId ? ' · <span class="live' + (online && loaded ? " on" : "") + '"></span>' + esc(billStatusText()) : ""));
     const bar = $("#sharedBar");
     bar.hidden = !billId;
     if (!billId) return;
     $("#dot").classList.toggle("on", online && loaded);
-    $("#statusText").textContent = isOffline() ? "Offline copy" : !loaded ? "Connecting…" : online ? "Live" : "Offline · will sync";
+    $("#statusText").textContent = billStatusText();
     const sel = $("#meSel");
     // until the bill arrives there are no names to pick from: say so, rather than show an empty list
     setHTML(sel, loaded ? pickerOptions('<option value="">Choose…</option>') : '<option value="">Loading names…</option>');
     if (document.activeElement !== sel) sel.value = meId() || "";
     sel.disabled = !loaded || !!meId();   // your name is fixed once picked
     bar.classList.toggle("needme", loaded && !meId());
-    $("#role").textContent = isAdmin ? "Admin" : "Guest";
-    $("#role").classList.toggle("admin", isAdmin);
-    $("#adminLink").hidden = !isAdmin || !adminKey;
-    const code = state.meta.code;
-    $("#codePill").hidden = !isAdmin || !code;
-    // Once you've confirmed who you are, you can add your own Monzo / Revolut username.
-    const mine = meId(), apps = mine ? payApps(mine) : "";
-    const settled = !isAdmin && !!mine;
-    $("#myMonzo").hidden = !mine || settled;
-    $("#role").hidden = settled;
-    bar.querySelector(".me").hidden = settled;
-    $("#myMonzo").classList.toggle("on", !!apps);
-    setPayLabel($("#myMonzo"), mine);
-    if (code) $("#codePill").textContent = formatCode(code);
+    // once your name is picked the bar has nothing left to say: the line under the title has who you are and Live
+    bar.hidden = !!meId();
   }
 
   function render() {
@@ -2255,8 +2250,8 @@
     document.body.classList.toggle("tabbed", tabs);
     $("#tabs").hidden = !tabs;
     const mine = tabsFor(), gt = guestTabs();
-    // a locked bill's Payments tab comes last, after Receipt and Everyone; otherwise it sits before Split
-    { const pb = $('#tabs [data-tab="payments"]'), after = lockedTabs() ? null : $('#tabs [data-tab="split"]');
+    // Payments comes last on a locked bill and a guest's, after Receipt; the admin's open bill has it before Split
+    { const pb = $('#tabs [data-tab="payments"]'), after = lockedTabs() || guestTabs() ? null : $('#tabs [data-tab="split"]');
       if (pb.nextElementSibling !== after) $("#tabs").insertBefore(pb, after); }
     document.querySelectorAll("#tabs [data-tab]").forEach((b) => { b.hidden = !mine.includes(b.dataset.tab); b.classList.toggle("on", b.dataset.tab === on); });
     const lt = lockedTabs();
@@ -2290,9 +2285,6 @@
     document.body.classList.toggle("unpicked", !picked());
     $("#billTitle").textContent = loaded ? billName(state.meta) : billName(bills().find((b) => b.id === billId));
     syncEntry();
-    // "Vittorio · Admin" / "Marco · Guest" under the bill's name
-    const meNow = myself();
-    $("#whoami").textContent = (meNow ? personName(meNow) + " · " : "") + (billId && !isAdmin ? "Guest" : "Admin");
     const scan = scanMode();
     document.body.classList.toggle("scan", scan);
     $("#addItem").hidden = !picked() || (scan && !admin);
@@ -2648,15 +2640,17 @@
     else if (!now.out && was.out) toast(was.out.endsWith("+") ? by(was.out) + " stopped paying for you" : by(was.out) + " can’t pay for you this time");
   }
 
+  // Two cards: Settle up (#settleUp: what's left to pay or collect, and to or from whom) and the Receipt (#receipt:
+  // the items, how the share adds up). On tabs they're Payments and Receipt.
   function renderReceipt() {
-    const box = $("#receipt");
+    const box = $("#receipt"), sbox = $("#settleUp");
     const locked = loaded && !!state.meta.locked;
-    // a guest's Receipt tab: theirs so far, before the bill is locked
-    const preview = loaded && !locked && guestTabs() && tabbed() && tabNow() === "receipt";
+    // a guest's Receipt and Payments tabs, before the bill is locked: theirs so far
+    const preview = loaded && !locked && guestTabs() && tabbed() && ["receipt", "payments"].includes(tabNow());
     document.body.classList.toggle("is-locked", locked);
-    box.hidden = !locked && !preview;
-    if (preview) { if (box.previousElementSibling !== $("#itemsCard")) $("#itemsCard").after(box); }
-    else if (box.previousElementSibling !== $("#display")) $("#display").after(box);
+    box.hidden = sbox.hidden = !locked && !preview;
+    const at = preview ? $("#itemsCard") : $("#display");
+    if (sbox.previousElementSibling !== at) { at.after(sbox); sbox.after(box); }
     if (!locked && !preview) return;
     const r = last, who = receiptPerson();
     const admin = canAdmin(), me = myself();
@@ -2664,37 +2658,44 @@
     const viewOptions = r.people.map((p) => '<option value="' + p.id + '">' + esc(personName(p.id)) + (p.id === me ? " (you)" : "") + "</option>").join("");
     let h = '<div class="receipt-head"><h2>' + (admin && who !== me ? "Viewing" : preview ? "Your receipt so far" : "Your receipt") + '</h2><select id="receiptWho">' +
       (admin ? viewOptions : pickerOptions(first)) + "</select></div>";
+    let top = '<div class="card-head"><h2>Settle up</h2>' + (who && who !== me ? '<span class="count">' + esc(personName(who)) + "</span>" : "") + "</div>";
+    sbox.hidden = sbox.hidden || !who;
 
     if (!who) h += '<p class="empty">Pick your name to see what you owe.</p>';
     else {
       const you = who === me;
       const name = esc(personName(who)), net = r.net[who];
+      // how the amount comes about: their share, plus shares they cover, less what they've paid
+      const calc = r.payLines[who].length || r.covers[who].length ? '<div class="calc">' + (you ? "Your share " : "Share ") + money(r.share[who]) +
+        r.covers[who].map((c) => " + " + esc(personName(c)) + "’s " + money(r.net[c])).join("") +
+        r.payLines[who].map((p) => " − paid " + money(p.c) + (p.note ? " (" + esc(p.note) + ")" : "")).join("") + "</div>" : "";
       // someone asked them to pay their share: yes or no
       if (payForOn() && net > 0 && !r.payer[who]) askedOf(who).forEach((a) => {
         const an = esc(personName(a));
-        h += '<div class="banner pf-req"><div class="lead">' + avatar(a, true) + an + " asked " + (you ? "you" : name) + " to pay their share</div>" +
+        top += '<div class="banner pf-req"><div class="lead">' + avatar(a, true) + an + " asked " + (you ? "you" : name) + " to pay their share</div>" +
           '<div class="amt">' + money(r.net[a]) + "</div>" +
           '<div class="pay-note">Say yes and ' + (you ? "you pay " : name + " pays ") + money(r.due[who] + r.net[a]) + " in all, " + an + "’s share included.</div>" +
           ((you || admin) ? '<div class="actions"><button class="btn dark" data-act="declinePayFor" data-p="' + a + '">Not this time</button>' +
             '<button class="btn pf-yes" data-act="acceptPayFor" data-p="' + a + '">Pay for ' + an + "</button></div>" : "") + "</div>";
       });
       if (!r.balanced) {
-        h += '<div class="banner settled"><div class="lead">' + (you ? "Your" : name + "'s") + ' share so far</div><div class="amt">' + money(r.share[who]) +
+        top += '<div class="banner settled"><div class="lead">' + (you ? "Your" : name + "'s") + ' share so far</div><div class="amt">' + money(r.share[who]) +
           "</div>" + waitingFor(who) + "</div>";
       } else if (net > 0 && r.payer[who]) {
         // someone else is paying for them
         const by = r.payer[who], byName = esc(personName(by)), q = payFor(who);
-        h += '<div class="banner owed"><div class="lead">' + byName + " will pay for " + (you ? "you" : name) + '</div><div class="amt">' + money(net) + "</div>" +
+        top += '<div class="banner owed"><div class="lead">' + byName + " will pay for " + (you ? "you" : name) + '</div><div class="amt">' + money(net) + "</div>" +
           '<div class="to">' + avatar(by, true) + (you ? "Your" : name + "'s") + " share is in what " + byName + " pays. Nothing for " + (you ? "you" : name) + " to pay.</div>" +
           (q && q.by !== by ? '<div class="pay-note">Through ' + esc(personName(q.by)) + ", who " + byName + " is paying for too.</div>" : "") +
           (q && (you || admin) ? '<div class="actions"><button class="btn dark" data-act="cancelPayFor">Pay for ' + (you ? "myself" : name) + " instead</button></div>" : "") + "</div>";
       } else if (net > 0) {
         const covers = r.covers[who], pay = r.due[who], q = payFor(who), pending = q && !q.ok;
-        const cands = payForOn() && (you || admin) && !q ? payForCandidates(who) : [];
         const outs = r.transfers.filter((t) => t.from === who), allPaid = outs.length > 0 && outs.every(isPaid);
-        h += '<div class="banner ' + (allPaid ? "settled paid" : "owe") + '"><div class="lead">' + (allPaid ? (you ? "You've" : name + " has") + " paid" :
+        // once they've paid someone back, asking someone else to pay for them is moot
+        const cands = payForOn() && (you || admin) && !q && !outs.some(isPaid) ? payForCandidates(who) : [];
+        top += '<div class="banner ' + (allPaid ? "settled paid" : "owe") + '"><div class="lead">' + (allPaid ? (you ? "You've" : name + " has") + " paid" :
           covers.length ? (you ? "You're paying for you and " : name + " is paying for " + name + " and ") + esc(namesList(covers)) :
-          (you ? "You need" : name + " needs") + " to pay") + '</div><div class="amt">' + money(pay) + "</div>" +
+          (you ? "You need" : name + " needs") + " to pay") + '</div><div class="amt">' + money(pay) + "</div>" + calc +
           (covers.length ? '<div class="to">' + avatar(who, true) + (you ? "Your share" : name + "'s share") + "<b>" + money(net) + "</b></div>" +
             covers.map((c) => '<div class="to">' + avatar(c, true) + esc(personName(c)) + "’s share<b>" + money(r.net[c]) + "</b></div>").join("") : "") +
           r.transfers.filter((t) => t.from === who).map((t) => {
@@ -2719,9 +2720,9 @@
       } else if (net < 0) {
         const canAdd = you && !payApps(who) && (billId ? !!meId() : true);
         const ins = r.transfers.filter((t) => t.to === who), got = ins.filter(isPaid).length, locked = !!state.meta.locked;
-        h += '<div class="banner owed' + (locked && ins.length && got === ins.length ? " paid" : "") + '"><div class="lead">' +
+        top += '<div class="banner owed' + (locked && ins.length && got === ins.length ? " paid" : "") + '"><div class="lead">' +
           (locked && ins.length && got === ins.length ? (you ? "You've" : name + " has") + " been paid back" : (you ? "You're" : name + " is") + " owed") +
-          '</div><div class="amt">' + money(-net) + "</div>" +
+          '</div><div class="amt">' + money(-net) + "</div>" + calc +
           (locked && ins.length > 1 && got < ins.length ? '<div class="pay-note">' + got + " of " + ins.length + " paid</div>" : "") +
           ins.map((t) => '<div class="to' + (isPaid(t) ? " paid" : "") + '">' + avatar(t.from, true) + "<span>from " + esc(personName(t.from)) +
             (isPaid(t) ? paidPill(t) : "") + "</span><b>" + money(t.amt) + "</b>" + forWho(t.from) + "</div>" +
@@ -2729,11 +2730,14 @@
               '" data-amt="' + t.amt + '">' + esc(personName(t.from)) + (you ? " has paid me" : " has paid " + name) + "</button>" : "")).join("") +
           (canAdd ? '<button class="btn pay" data-act="addMyMonzo">Add your Monzo or Revolut so they can pay you in one tap</button>' : "") + "</div>";
       } else {
-        h += '<div class="banner settled"><div class="lead">' + (you ? "You're" : name + " is") + ' all square</div><div class="amt">' + money(0) + "</div>Nothing to pay or collect.</div>";
+        top += '<div class="banner settled"><div class="lead">' + (you ? "You're" : name + " is") + ' all square</div><div class="amt">' + money(0) + "</div>Nothing to pay or collect.</div>";
       }
 
       const food = r.share[who] - r.svc[who];
-      h += '<div class="lines">' + r.lines[who].map((l) =>
+      const entry = bills().find((b) => b.id === currentId());
+      const date = new Date((entry && entry.at) || Date.now()).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+      h += '<div class="rcpt"><div class="rcpt-top"><b>' + esc(billName(state.meta)) + "</b><span>" + esc(personName(who)) + " · " + date + "</span></div>" +
+        '<div class="rcpt-cut"></div><div class="lines">' + r.lines[who].map((l) =>
         "<span>" + esc(l.name) + (l.q !== 1 ? " ×" + l.q : "") + (l.n > 1 ? ' <span class="muted">· ' + splitNote(l) + "</span>" : "") +
         (l.ns ? ' <span class="muted">· no service</span>' : "") +
         "</span><span>" + money(Math.round(l.amt)) + "</span>").join("");
@@ -2741,25 +2745,18 @@
       h += '<span class="sep"></span>' +
         '<span class="muted">Food &amp; drinks</span><span>' + money(food) + "</span>" +
         '<span class="muted">Service (' + esc(String(num(state.meta.service))) + "%)</span><span>" + money(r.svc[who]) + "</span>" +
-        '<span class="strong">' + (you ? "Your share" : "Share") + '</span><span class="strong">' + money(r.share[who]) + "</span>";
-      r.payLines[who].forEach((p) => {
-        h += '<span class="muted">Already paid' + (p.note ? " · " + esc(p.note) : "") + "</span><span>−" + money(p.c) + "</span>";
-      });
-      // pay for me: the shares they're paying for, or who's paying theirs
-      r.covers[who].forEach((c) => { h += '<span class="muted">+ ' + esc(personName(c)) + "’s share</span><span>" + money(r.net[c]) + "</span>"; });
-      const end = r.payer[who] ? esc(personName(r.payer[who])) + " pays" : net > 0 ? "To pay" : net < 0 ? "To receive" : "Balance";
-      h += '<span class="sep"></span><span class="big">' + end +
-        '</span><span class="big">' + money(r.payer[who] ? net : Math.abs(net > 0 ? r.due[who] : net)) + "</span></div>";
+        '<span class="sep solid"></span><span class="big">' + (you ? "Your share" : "Share") + '</span><span class="big">' + money(r.share[who]) + "</span></div></div>";
       h += '<div class="actions"><button class="btn dark" data-act="shareReceipt">' + ICON.share + "Share receipt</button>" +
-        (you && billId && !isAdmin ? '<button class="btn dark" data-act="addMyMonzo">' + (payApps(who) ? '<span class="tk"></span>' : "") + "Pay links</button>" : "") + "</div>";
+        (you && billId && meId() ? '<button class="btn dark" data-act="addMyMonzo">' + (payApps(who) ? '<span class="tk"></span>' : "") + "Pay links</button>" : "") + "</div>";
     }
     if (canAdmin()) {
       h += '<div class="actions"><button class="btn dark" data-act="unlock">' + ICON.unlock + "Unlock</button>" +
         '<button class="btn danger" data-act="settle">' + (billId ? "Settle &amp; delete" : "Delete bill") + "</button></div>";
     }
     box.innerHTML = h;
+    sbox.innerHTML = top;
     // the banner's amount bumps when it changes for the same person on the same bill (VV.pulse)
-    const amt = box.querySelector(".banner .amt"), sig = currentId() + "|" + who;
+    const amt = sbox.querySelector(".banner .amt"), sig = currentId() + "|" + who;
     if (amt && box._sig === sig && box._amt !== amt.textContent) VV.pulse(amt);
     box._sig = sig; box._amt = amt && amt.textContent;
     $("#receiptWho").value = who || "";
@@ -2774,7 +2771,7 @@
   function receiptPicture(who) {
     const box = $("#receipt"), grid = box.querySelector(".lines");
     if (!grid || !who) return null;
-    const banner = box.querySelector(".banner:not(.pf-req)");
+    const banner = $("#settleUp").querySelector(".banner:not(.pf-req)");
     const probe = (prop, v) => { const s = document.createElement("span"); s.style[prop] = v; box.appendChild(s); const c = getComputedStyle(s)[prop]; s.remove(); return c; };
     const ink = getComputedStyle(box).color, muted = probe("color", "var(--muted)"), rule = probe("color", "var(--line)");
     const page = getComputedStyle(document.body).backgroundColor, card = getComputedStyle(box).backgroundColor;
@@ -2828,6 +2825,8 @@
       const lead = banner.querySelector(":scope > .lead"), amt = banner.querySelector(":scope > .amt");
       if (lead) y += words([{ t: lead.textContent.trim(), font: F(600, 14), color: fg }], BX, BW, 19);
       if (amt) { y += 2; y += words([{ t: amt.textContent.trim(), font: F(700, 40, disp), color: fg }], BX, BW, 44); y += 8; }
+      const calc = banner.querySelector(":scope > .calc");
+      if (calc) { y += words([{ t: calc.textContent.trim(), font: F(400, 13), color: fg, alpha: 0.75 }], BX, BW, 18); y += 6; }
       const loose = Array.from(banner.childNodes).filter((n) => n.nodeType === 3).map((n) => n.textContent).join(" ").trim();
       if (loose) y += words([{ t: loose, font: F(400, 14), color: fg }], BX, BW, 19);
       banner.querySelectorAll(":scope > .to").forEach((row) => {
@@ -2835,7 +2834,9 @@
         ops.push((c) => { c.globalAlpha = 0.15; c.fillStyle = fg; c.fillRect(BX, ty, BW, 1); });
         y += 7;
         const av = row.querySelector(".av"), b = row.querySelector(":scope > b"), pf = row.querySelector(".pf-for");
-        const label = Array.from(row.childNodes).filter((n) => n !== av && n !== b && n !== pf).map((n) => n.textContent).join("").trim();
+        const bare = row.cloneNode(true);
+        bare.querySelectorAll(".av, :scope > b, .pf-for, .pill-paid").forEach((n) => n.remove());
+        const label = bare.textContent.trim() + (row.querySelector(".pill-paid") ? " · Paid" : "");
         meas.font = F(700, 15, disp);
         const amtW = b ? meas.measureText(b.textContent).width + 8 : 0, line = y;
         const h = words([{ t: label, font: F(400, 15), color: fg }], BX + 28, BW - 28 - amtW, 20);
@@ -3528,7 +3529,7 @@
     if (!last.lines[me].length && !(await ask("You haven't claimed anything", "Done anyway? If you had something, tap the box next to it first.", "I'm done"))) return;
     write({ ["done/" + me]: true });
     const go = await sheet({
-      title: "You're done", text: "Whoever shared the bill can see you're done. Once everyone is, they lock it, and your Receipt shows what to pay and to whom.",
+      title: "You're done", text: "Whoever shared the bill can see you're done. Once everyone is, they lock it, and Payments shows what to pay and to whom.",
       buttons: [{ label: "Close", value: null }, { label: "See my receipt", value: true, kind: "primary" }],
     });
     if (go) goTab("receipt");
@@ -3679,16 +3680,11 @@
     toast(msg);
   }
   $("#shareLink").addEventListener("click", shareLink);
-  $("#adminLink").addEventListener("click", () => linkSheet("Admin link",
+  const adminLinkSheet = () => linkSheet("Admin link",
     "Opening this link makes that device an admin of this bill, able to change everything. Use it for your own other devices, or to make someone co-admin. Don't post it in the group chat.",
-    shareUrl(true)));
-  $("#newBill").addEventListener("click", async () => {
-    if (await ask("Start a new bill?", "This one stays in your bills, so you can come back to it.", "New bill")) newBill();
-  });
-  $("#joinBill").addEventListener("click", joinBill);
+    shareUrl(true));
   $("#scanBtn").addEventListener("click", () => $("#scanFile").click());
   $("#scanFile").addEventListener("change", (e) => { const f = e.target.files[0]; e.target.value = ""; scanReceipt(f); });
-  $("#myMonzo").addEventListener("click", () => editPayLinks(meId()));
 
   // Light/dark: follows the phone until you pick one here.
   function isDark() {
@@ -3744,7 +3740,6 @@
     });
     show();
   })();
-  $("#codePill").addEventListener("click", () => copy(state.meta.code));
   $("#homeBtn").addEventListener("click", () => { if (!home) goHome(); });
   $("#homePay").addEventListener("click", (e) => { if (e.target.closest("[data-pay]")) editPayLinks(PHONE); });
   // this bill's currency (the admin's): starts as the last one picked, and the next new bill starts in this one

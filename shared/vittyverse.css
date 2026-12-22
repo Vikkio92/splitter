@@ -607,7 +607,7 @@ html:where([data-app="splitter"]) { -webkit-text-size-adjust: 100%; }
 :where([data-app="splitter"]) body.home { padding-bottom: calc(env(safe-area-inset-bottom) + 4px); }   /* the foot sits just above the home bar */
 :where([data-app="splitter"]) body.home main { display: flex; flex-direction: column; min-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 4px); }
 :where([data-app="splitter"]) body.home #home { display: flex; flex-direction: column; flex: 1; }
-:where([data-app="splitter"]) body.home main > section:not(#home), :where([data-app="splitter"]) body.home main > [data-tab], :where([data-app="splitter"]) body.home #sharedBar, :where([data-app="splitter"]) body.home #billSwitch, :where([data-app="splitter"]) body.home #shareLink, :where([data-app="splitter"]) body.home #newBill, :where([data-app="splitter"]) body.home #joinBill { display: none !important; }
+:where([data-app="splitter"]) body.home main > section:not(#home), :where([data-app="splitter"]) body.home main > [data-tab], :where([data-app="splitter"]) body.home #sharedBar, :where([data-app="splitter"]) body.home #billSwitch, :where([data-app="splitter"]) body.home #shareLink { display: none !important; }
 @media (max-width: 479px) {
   :where([data-app="splitter"]) body:not(.home) .brand-name { display: none; }
 }
@@ -743,6 +743,23 @@ html:where([data-app="splitter"]) { -webkit-text-size-adjust: 100%; }
 :where([data-app="splitter"]) .actions .btn { flex: 1; white-space: nowrap; }
 :where([data-app="splitter"]) .receipt-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
 :where([data-app="splitter"]) .receipt-head select { width: auto; max-width: 60%; font-weight: 600; }
+/* the Receipt: a container of its own, its top (the bill, whose, when) cut off by a dashed line with notches at the
+   sides, the items, the subtotals, then the share under a solid rule */
+:where([data-app="splitter"]) .rcpt { position: relative; background: var(--surface); border-radius: 20px; padding: 18px 18px 20px; margin-bottom: 16px; }
+:where([data-app="splitter"]) .rcpt-top b { display: block; font: 700 17px/1.25 var(--display-font); overflow-wrap: anywhere; }
+:where([data-app="splitter"]) .rcpt-top span { display: block; margin-top: 3px; font-size: 12px; font-weight: 600; color: var(--muted); }
+:where([data-app="splitter"]) .rcpt-cut { position: relative; margin: 16px -18px 14px; border-top: 1.5px dashed var(--line); }
+:where([data-app="splitter"]) .rcpt-cut::before, :where([data-app="splitter"]) .rcpt-cut::after { content: ""; position: absolute; top: -10px; width: 20px; height: 20px; border-radius: 50%; background: var(--bg); }
+:where([data-app="splitter"]) .rcpt-cut::before { left: -10px; }
+:where([data-app="splitter"]) .rcpt-cut::after { right: -10px; }
+:where([data-app="splitter"]) .rcpt .lines { gap: 9px 12px; font-size: 15px; }
+:where([data-app="splitter"]) .rcpt .lines .sep { margin: 5px 0; }
+:where([data-app="splitter"]) .rcpt .lines .sep.solid { border-top: 1.5px solid var(--line); margin-top: 8px; }
+:where([data-app="splitter"]) .rcpt .lines .big { font-size: 22px; }
+/* Settle up: how the amount comes about, under it */
+:where([data-app="splitter"]) .banner .calc { margin: -4px 0 10px; font-size: 13px; opacity: .8; font-variant-numeric: tabular-nums; }
+/* the line under a bill's name: "Vittorio · Admin · ● Live" */
+:where([data-app="splitter"]) .whoami .live { display: inline-block; width: 7px; height: 7px; margin-right: 5px; vertical-align: 1px; }
 :where([data-app="splitter"]) .banner { border-radius: 20px; padding: 16px 18px; margin-bottom: 16px; }
 :where([data-app="splitter"]) .banner .lead { font-size: 14px; font-weight: 600; }
 :where([data-app="splitter"]) .banner .amt { font: 700 40px/1.1 var(--display-font); letter-spacing: -0.03em; margin: 2px 0 10px; font-variant-numeric: tabular-nums; }
@@ -794,7 +811,7 @@ html:where([data-app="splitter"]) { -webkit-text-size-adjust: 100%; }
 :where([data-app="splitter"]) .off-tab { display: none !important; }
 :where([data-app="splitter"]) body.tabbed { padding-bottom: calc(env(safe-area-inset-bottom) + 96px); }
 :where([data-app="splitter"]) #foodWait .empty { margin: 0; }
-:where([data-app="splitter"]) body.guest #joinBill, :where([data-app="splitter"]) body.guest #newBill { display: none; }   /* mid-bill a guest needs neither: they're on the Bills page */
+
 :where([data-app="splitter"]) .check-note { margin: 12px 4px 0; font-size: 13px; font-weight: 600; color: var(--warn); }
 /* How to claim: an item's row, tapped, on a loop. The finger comes in, presses the box, and the row changes; then back. */
 :where([data-app="splitter"]) .how { touch-action: pan-y; user-select: none; -webkit-user-select: none; }   /* sideways swipes are the Tutorial's */
