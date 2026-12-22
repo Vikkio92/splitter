@@ -2614,9 +2614,10 @@
       '<span class="' + (rem === 0 ? "ok" : rem < 0 ? "over" : "") + '">' + (rem === 0 ? "All paid" : "<b>" + money(Math.abs(rem)) + "</b> " + (rem < 0 ? "too much" : "to go")) + "</span></div>");
   }
   // a ticked payment: Paid, and Undo for whoever can change it
-  function paidMark(t) {
-    return '<div class="paid-mark"><span class="tk">' + ICON.check + "</span>Paid" +
-      (canTick(t) ? '<button class="link-btn" data-act="unmarkPaid" data-from="' + esc(t.from) + '" data-to="' + esc(t.to) + '">Undo</button>' : "") + "</div>";
+  // Paid: the same pill wherever a payment back shows, beside the name; whoever could tick it can tap it to undo
+  function paidPill(t) {
+    return canTick(t) ? '<button class="pill-paid" data-act="unmarkAsk" data-from="' + esc(t.from) + '" data-to="' + esc(t.to) + '">Paid</button>'
+      : '<i class="pill-paid">Paid</i>';
   }
   // Before the bill adds up, a guest sees who it's waiting on: the people not done yet, or else the admin.
   function waitingFor(who) {
@@ -2698,8 +2699,9 @@
             covers.map((c) => '<div class="to">' + avatar(c, true) + esc(personName(c)) + "’s share<b>" + money(r.net[c]) + "</b></div>").join("") : "") +
           r.transfers.filter((t) => t.from === who).map((t) => {
             const to = state.people[t.to] || {}, links = [["monzo", monzoLink(t.to, t.amt)], ["revolut", revolutLink(t.to, t.amt)]].filter((l) => l[1]);
-            const line = '<div class="to">' + avatar(t.to, true) + "to " + esc(personName(t.to)) + "<b>" + money(t.amt) + "</b></div>";
-            if (isPaid(t)) return line + paidMark(t);
+            const line = '<div class="to' + (isPaid(t) ? " paid" : "") + '">' + avatar(t.to, true) + "<span>to " + esc(personName(t.to)) +
+              (isPaid(t) ? paidPill(t) : "") + "</span><b>" + money(t.amt) + "</b></div>";
+            if (isPaid(t)) return line;
             return line +
               links.map(([k, link]) => '<button class="btn pay ' + k + '" data-act="payLink" data-k="' + k + '" data-to="' + esc(t.to) + '" data-from="' + esc(t.from) + '" data-amt="' + t.amt +
                 '">Pay on ' + PAY_APPS[k].name + " · @" + esc(to[k]) + "</button>").join("") +
@@ -2721,8 +2723,9 @@
           (locked && ins.length && got === ins.length ? (you ? "You've" : name + " has") + " been paid back" : (you ? "You're" : name + " is") + " owed") +
           '</div><div class="amt">' + money(-net) + "</div>" +
           (locked && ins.length > 1 && got < ins.length ? '<div class="pay-note">' + got + " of " + ins.length + " paid</div>" : "") +
-          ins.map((t) => '<div class="to">' + avatar(t.from, true) + "<span>from " + esc(personName(t.from)) + "</span><b>" + money(t.amt) + "</b>" + forWho(t.from) + "</div>" +
-            (isPaid(t) ? paidMark(t) : canTick(t) ? '<button class="btn dark paid-btn" data-act="markPaid" data-from="' + esc(t.from) + '" data-to="' + esc(t.to) +
+          ins.map((t) => '<div class="to' + (isPaid(t) ? " paid" : "") + '">' + avatar(t.from, true) + "<span>from " + esc(personName(t.from)) +
+            (isPaid(t) ? paidPill(t) : "") + "</span><b>" + money(t.amt) + "</b>" + forWho(t.from) + "</div>" +
+            (isPaid(t) ? "" : canTick(t) ? '<button class="btn dark paid-btn" data-act="markPaid" data-from="' + esc(t.from) + '" data-to="' + esc(t.to) +
               '" data-amt="' + t.amt + '">' + esc(personName(t.from)) + (you ? " has paid me" : " has paid " + name) + "</button>" : "")).join("") +
           (canAdd ? '<button class="btn pay" data-act="addMyMonzo">Add your Monzo or Revolut so they can pay you in one tap</button>' : "") + "</div>";
       } else {
@@ -3079,7 +3082,7 @@
           "from " + g.from.length + (g.from.length > 1 ? " people" : " person")) + "</small></div>" +
         "<b>" + money(g.amt) + "</b></div>" +
         g.from.map((t) => '<div class="xg-from' + (t.from === me ? " me" : "") + (isPaid(t) ? " paid" : "") + '">' + avatar(t.from, true) + "<span>" + (t.from === me ? "You" : esc(personName(t.from))) +
-          (isPaid(t) ? '<i class="pill-paid">Paid</i>' : "") + "</span><b>" + money(t.amt) + "</b>" + forWho(t.from) + "</div>").join("") +
+          (isPaid(t) ? paidPill(t) : "") + "</span><b>" + money(t.amt) + "</b>" + forWho(t.from) + "</div>").join("") +
         "</div>").join("");   // forWho: "(for Mathilde and Michael)", a line of its own, under
     }
     const canLock = canAdmin() && !state.meta.locked, toFix = checks(r).filter((c) => c.ok === false && !c.later).length;
@@ -3180,7 +3183,14 @@
       case "addMyMonzo": return editPayLinks(myself());
       case "payLink": return payLinkSheet(b.dataset.k, b.dataset.to, +b.dataset.amt, b.dataset.from);
       case "markPaid": return setPaid(b.dataset.from, b.dataset.to, +b.dataset.amt);
-      case "unmarkPaid": return setPaid(b.dataset.from, b.dataset.to, 0);
+      case "unmarkAsk": {
+        const f = b.dataset.from, to = b.dataset.to;
+        const me = myself();
+        sheet({ title: (f === me ? "You haven't paid " : personName(f) + " hasn't paid ") + (to === me ? "you" : personName(to)) + "?",
+          buttons: [{ label: "Cancel", value: null }, { label: "Not paid", value: true, kind: "danger" }] })
+          .then((v) => { if (v) setPaid(f, to, 0); });
+        return;
+      }
       case "who": {   // the bubbles on an item: who's on it, in full
         const it = state.items[id];
         if (!it) return;

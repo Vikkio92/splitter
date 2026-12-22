@@ -1122,16 +1122,11 @@ html:where([data-app="splitter"]).sheet-open, html:where([data-app="splitter"]).
 /* paid back: "I've paid Jack" (or "Adam has paid me"), then a tick with Undo; a receipt that's all paid turns quiet */
 :where([data-app="splitter"]) .btn.paid-btn { width: 100%; margin: 8px 0 4px; }
 :where([data-app="splitter"]) .banner .btn.paid-btn { background: color-mix(in srgb, currentColor 14%, transparent); color: inherit; }
-:where([data-app="splitter"]) .paid-mark { display: flex; align-items: center; gap: 6px; margin: 2px 0 6px 28px; font-size: 14px; font-weight: 600; }
-:where([data-app="splitter"]) .paid-mark .tk { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); }
-:where([data-app="splitter"]) .paid-mark .tk .i { stroke: #0b0c08; }
-:where([data-app="splitter"]) .paid-mark .tk .i { width: 12px; height: 12px; stroke-width: 3; }
-:where([data-app="splitter"]) .paid-mark .link-btn { margin-left: auto; font: inherit; font-weight: 500; opacity: .7; text-decoration: underline; color: inherit; padding: 4px 2px; }
 :where([data-app="splitter"]) .banner.paid .amt { opacity: .55; }
-/* Who pays whom: a Paid pill beside the name, and the amount struck through in its own colour */
-:where([data-app="splitter"]) .xg-from > span:not(.av) { display: inline-flex; align-items: center; gap: 8px; }
-:where([data-app="splitter"]) .pill-paid { font-style: normal; font-size: 11px; font-weight: 700; line-height: 1; padding: 4px 7px; border-radius: 999px; background: var(--accent); color: #0b0c08; }
-:where([data-app="splitter"]) .xg-from.paid > b { text-decoration: line-through; text-decoration-color: currentColor; text-decoration-thickness: 1.5px; }
+/* Paid back, in Who pays whom and the receipt: a Paid pill beside the name (tap it to undo), and the amount struck through in its own colour */
+:where([data-app="splitter"]) .xg-from > span:not(.av), :where([data-app="splitter"]) .banner .to > span:not(.av) { display: inline-flex; align-items: center; gap: 8px; }
+:where([data-app="splitter"]) .pill-paid { border: 0; font-family: inherit; font-style: normal; font-size: 11px; font-weight: 700; line-height: 1; padding: 4px 7px; border-radius: 999px; background: var(--accent); color: #0b0c08; }
+:where([data-app="splitter"]) .xg-from.paid > b, :where([data-app="splitter"]) .banner .to.paid > b { text-decoration: line-through; text-decoration-color: currentColor; text-decoration-thickness: 1.5px; }
 /* the top of Payments: the bill, paid, to go, a bar, and who paid what */
 :where([data-app="splitter"]) #paySum:empty { display: none; }
 :where([data-app="splitter"]) #paySum { margin: 0 4px 16px; }
