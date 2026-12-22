@@ -1119,6 +1119,32 @@ html:where([data-app="splitter"]).sheet-open, html:where([data-app="splitter"]).
 :where([data-app="splitter"]) select.cur-pick { width: auto; min-height: 0; padding: 4px 28px 4px 10px; font: 600 16px var(--display-font); background-color: var(--surface); background-position: right 8px center; background-size: 14px; border-radius: 8px; }
 :where([data-app="splitter"]) select.cur-pick:disabled { opacity: 1; background-image: none; padding-right: 10px; }
 
+/* paid back: "I've paid Jack" (or "Adam has paid me"), then a tick with Undo; a receipt that's all paid turns quiet */
+:where([data-app="splitter"]) .btn.paid-btn { width: 100%; margin: 8px 0 4px; }
+:where([data-app="splitter"]) .banner .btn.paid-btn { background: color-mix(in srgb, currentColor 14%, transparent); color: inherit; }
+:where([data-app="splitter"]) .paid-mark { display: flex; align-items: center; gap: 6px; margin: 2px 0 6px 28px; font-size: 14px; font-weight: 600; }
+:where([data-app="splitter"]) .paid-mark .tk { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); }
+:where([data-app="splitter"]) .paid-mark .tk .i { stroke: #0b0c08; }
+:where([data-app="splitter"]) .paid-mark .tk .i { width: 12px; height: 12px; stroke-width: 3; }
+:where([data-app="splitter"]) .paid-mark .link-btn { margin-left: auto; font: inherit; font-weight: 500; opacity: .7; text-decoration: underline; color: inherit; padding: 4px 2px; }
+:where([data-app="splitter"]) .banner.paid .amt { opacity: .55; }
+:where([data-app="splitter"]) .xg-from.paid > span, :where([data-app="splitter"]) .xg-from.paid > b { text-decoration: line-through; text-decoration-color: var(--muted); }
+:where([data-app="splitter"]) .xg-from.paid::after { content: "Paid"; flex: 1 0 100%; padding-left: 36px; font-size: 12px; font-weight: 600; color: var(--accent); }
+/* the top of Payments: the bill, paid, to go, a bar, and who paid what */
+:where([data-app="splitter"]) #paySum:empty { display: none; }
+:where([data-app="splitter"]) #paySum { margin: 0 4px 16px; }
+:where([data-app="splitter"]) .ps-top { display: flex; gap: 12px; }
+:where([data-app="splitter"]) .ps-top span { flex: 1; display: grid; gap: 2px; }
+:where([data-app="splitter"]) .ps-top small { font-size: 12px; font-weight: 600; color: var(--muted); }
+:where([data-app="splitter"]) .ps-top b { font: 700 20px var(--display-font); font-variant-numeric: tabular-nums; display: flex; align-items: center; min-height: 26px; }
+:where([data-app="splitter"]) .ps-top .ok b { color: var(--accent); }
+:where([data-app="splitter"]) .ps-top .over b { color: var(--warn); }
+:where([data-app="splitter"]) .ps-bar { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; margin: 12px 0 10px; }
+:where([data-app="splitter"]) .ps-bar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+:where([data-app="splitter"]) .ps-by { display: flex; flex-wrap: wrap; gap: 6px; }
+:where([data-app="splitter"]) .ps-by span { display: flex; align-items: center; gap: 6px; font-size: 13px; padding: 3px 10px 3px 3px; border-radius: 999px; background: var(--surface-2); }
+:where([data-app="splitter"]) .ps-by b { font-family: var(--display-font); font-variant-numeric: tabular-nums; }
+
 /* a share of one item, as it's typed: the hero's bar (.d-split, .d-names) for just that item */
 :where([data-app="splitter"]) .sp { margin-top: 18px; min-height: 64px; }
 :where([data-app="splitter"]) .sp-off { margin: 0 0 12px; font-weight: 600; }
