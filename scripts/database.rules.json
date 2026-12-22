@@ -69,6 +69,7 @@
           ".write": "auth != null && newData.parent().parent().parent().child('owners').child($billId).child(auth.uid).exists()",
           "$personId": {
             ".validate": "$personId.matches(/^[a-z0-9]{1,32}$/)",
+            ".write": "auth != null && (root.child('bills').child($billId).child('meta').child('expires').isNumber() && root.child('bills').child($billId).child('meta').child('expires').val() > now) && root.child('bills').child($billId).child('meta').child('locked').val() !== true && !data.exists() && newData.child('name').isString() && newData.child('name').val().length > 0 && !root.child('bills').child($billId).child('devices').child(auth.uid).exists() && newData.parent().parent().child('claims').child($personId).val() === auth.uid && newData.parent().parent().child('devices').child(auth.uid).val() === $personId",
             "name": {
               ".validate": "newData.isString() && newData.val().length <= 40"
             },
@@ -150,7 +151,9 @@
                 "n": {
                   ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 999 && newData.val() % 1 === 0"
                 },
-                  "in": { ".validate": "newData.isString() && (newData.val() === 'all' || (newData.val().matches(/^[a-z0-9]{1,32}$/) && newData.val() !== $personId && newData.parent().parent().parent().parent().parent().parent().parent().child('bills').child($billId).child('people').child(newData.val()).exists()))" },
+                "in": {
+                  ".validate": "newData.isString() && (newData.val() === 'all' || (newData.val().matches(/^[a-z0-9]{1,32}$/) && newData.val() !== $personId && newData.parent().parent().parent().parent().parent().parent().parent().child('bills').child($billId).child('people').child(newData.val()).exists()))"
+                },
                 "with": {
                   "$p": {
                     ".write": "auth != null && !newData.exists() && (root.child('bills').child($billId).child('meta').child('expires').isNumber() && root.child('bills').child($billId).child('meta').child('expires').val() > now) && root.child('bills').child($billId).child('meta').child('locked').val() !== true && root.child('bills').child($billId).child('claims').child($p).val() === auth.uid",

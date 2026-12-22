@@ -172,6 +172,7 @@
   const HOME_CUR = "splitter-currency";     // the currency new bills start in: the one last picked for a bill
   const CURRENCIES = { "£": "GBP", "$": "USD", "€": "EUR", "¥": "JPY" };
   const KEYS = "bill-splitter-key:";       // + bill id -> admin key, if this device is an admin
+  const MY_NAME = "splitter-name";         // the name this phone last went by on a bill: filled in when adding yourself
   const SDK = window.FIREBASE_SDK || "https://www.gstatic.com/firebasejs/12.19.0/";   // and the modulepreload links in <head>
   const RECEIPT_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash"];
   const DEFAULT_META = { currency: "£", service: "", billTotal: "" };
@@ -300,12 +301,38 @@
     const id = billId ? meId() : state.meta.me;
     return id && state.people[id] ? id : null;
   }
-  function askWhoYouAre() {
-    if (!Object.keys(state.people).length) { goTab("setup"); toast("Add everyone at the table first"); return Promise.resolve(null); }
-    return sheet({
+  async function askWhoYouAre() {
+    if (!Object.keys(state.people).length) return addMe();
+    const id = await sheet({
       title: "Which one is you?", text: "",
       buttons: sorted(state.people).map((p) => ({ label: String(p.name || "").trim() || "Unnamed", value: p.id })).concat([{ label: "Cancel", value: null }]),
     });
+    if (id) lsSet(MY_NAME, personName(id));
+    return id;
+  }
+  async function addMe() {
+    const guest = !!billId && !isAdmin;
+    if (guest && (meId() || state.meta.locked)) return null;
+    const typed = await sheet({
+      title: "Your name", text: "",
+      input: { placeholder: "Name", value: lsGet(MY_NAME) || "", max: 40 },
+      buttons: [{ label: "Cancel", value: null }, { label: guest ? "Add me" : "Continue", value: true, kind: "primary" }],
+    });
+    const name = typed === null ? "" : String(typed).replace(/\s+/g, " ").trim().slice(0, 40);
+    if (!name) return null;
+    const same = sorted(state.people).find((p) => String(p.name || "").trim().toLowerCase() === name.toLowerCase());
+    if (same && guest) {
+      if (claimedBy(same.id)) { info(name + " is already on the bill", "Add yourself with a different name, e.g. with your surname's initial."); return null; }
+      await pickPerson(same.id);
+      return meId();
+    }
+    if (same) return same.id;
+    lsSet(MY_NAME, name);
+    const id = uid(), order = Math.max(0, ...Object.values(state.people).map((p) => Number(p.order) || 0)) + 1;
+    const paths = { ["people/" + id]: { name, order } };
+    if (guest) { paths["claims/" + id] = authUid; paths["devices/" + authUid] = id; }
+    const ok = await write(paths, "Couldn't add you: the bill has just been locked");
+    return ok === false ? null : id;
   }
 
   async function pickPerson(pid) {
@@ -317,9 +344,9 @@
       return;
     }
     if (old && state.claims[old] === authUid) paths["claims/" + old] = null;
-    if (pid) { paths["claims/" + pid] = authUid; paths["devices/" + authUid] = pid; }
+    if (pid) { paths["claims/" + pid] = authUid; paths["devices/" + authUid] = pid; lsSet(MY_NAME, personName(pid)); }
     else paths["devices/" + authUid] = null;
-    write(paths, "Someone else has already picked that name");
+    return write(paths, "Someone else has already picked that name");
   }
 
   let closeSheet = null;
@@ -1383,8 +1410,10 @@
         if (name === null || !name.trim()) return;
         write({ "meta/name": name.trim() });
       }
-      const people = sorted(state.people), names = people.map((p) => String(p.name || "").trim());
-      if (people.length < 2) return info("Add everyone first", "Add everyone at the table under People before sharing. Only you can add people.");
+      let people = sorted(state.people);
+      if (!people.length && !(await askWhoYouAre())) return;   // nobody listed yet: just you, and the others add themselves
+      people = sorted(state.people);
+      const names = people.map((p) => String(p.name || "").trim());
       if (names.some((n) => !n)) return info("Some people have no name", "Give every person a name before sharing, so everyone can find themselves.");
       const dupe = names.find((n, i) => names.findIndex((m) => m.toLowerCase() === n.toLowerCase()) !== i);
       if (dupe) return info("Two people are called " + dupe, "Use different names so everyone can find themselves.");
@@ -1395,7 +1424,7 @@
       }
       const others = people.filter((p) => p.id !== me).map((p) => String(p.name).trim());
       const list = others.length > 1 ? others.slice(0, -1).join(", ") + " and " + others[others.length - 1] : others[0];
-      if (!(await ask("Share with " + list + "?", "Only you can add people, so check everyone is listed. The bill deletes itself 3 days after sharing.", "Share bill"))) return;
+      if (!(await ask(list ? "Share with " + list + "?" : "Share this bill?", "The bill deletes itself 3 days after sharing.", "Share bill"))) return;
       if (creating) return;   // a second tap while the first share is still being made
       const id = uid(20), draft = localId;
       const copy = JSON.parse(JSON.stringify(state));
@@ -2076,10 +2105,10 @@
     setHTML($("#pickGrid"), !loaded ? '<p class="empty">Loading names…</p>' : sorted(state.people).map((p) => {
       const by = claimedBy(p.id), taken = !!by && by !== authUid;
       return '<button class="pick-tile" data-act="pickMe" data-p="' + p.id + '"' + (taken ? " disabled" : "") + ">" + avatar(p.id) + "<span class=\"pick-name\"><b>" + esc(personName(p.id)) + "</b>" + (taken ? "<small>Taken</small>" : "") + "</span></button>";
-    }).join(""));
+    }).join("") + (loaded && !state.meta.locked ? '<button class="pick-tile pick-new" data-act="addMe"><span class="av">' + ICON.plus + '</span><span class="pick-name"><b>Add me</b></span></button>' : ""));
     const n = Object.keys(state.people).length;
     const r = loaded && !meId() ? last || compute() : null;   // the first draw comes before the totals are worked out
-    $("#pickSub").textContent = r && r.totalC ? money(r.billC !== null ? r.billC : r.totalC) + " · " + n + " people" : "";
+    $("#pickSub").textContent = r && r.totalC ? money(r.billC !== null ? r.billC : r.totalC) + (n ? " · " + n + (n === 1 ? " person" : " people") : "") : "";
     $("#pickApp").hidden = !(loaded && !meId() && state.meta.code && PHONE_OS && !isInstalled());
     bar.hidden = !!meId();
   }
@@ -3085,6 +3114,7 @@
           body: '<div class="sp">' + allocBar(itemSplit(it)) + "</div>", buttons: [{ label: "Done", value: true, kind: "primary" }] });
       }
       case "pickMe": return pickPerson(b.dataset.p);
+      case "addMe": return addMe();
       case "useApp": return useTheApp();
       case "unlink":
         if (!(await ask("Free up " + personName(id) + "?", "Someone else can then pick this name.", "Free up name"))) return;

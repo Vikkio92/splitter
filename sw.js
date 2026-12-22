@@ -2,7 +2,7 @@
 // Every change to the app gives this file a new CACHE version, so the phone fetches the new set as soon as it's
 // published (in the background), and the next launch opens it. Only the app's own files and the Firebase SDK
 // (whose address has its version in it) are kept; live database traffic is left alone.
-const CACHE = "splitter-v189";
+const CACHE = "splitter-v190";
 const ASSETS = ["./", "./firebase-config.js", "./manifest.json", "./icon-180.png", "./icon-192.png", "./icon-512.png", "./mark.png",
   // the shared VittyVerse stylesheet, script and QR code libraries (for an offline bill) (same site, in ../shared)
   "./shared/vittyverse.css", "./shared/vittyverse.js", "./shared/vendor/qrcode.js", "./shared/vendor/jsQR.js"];
