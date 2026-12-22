@@ -1116,6 +1116,8 @@ html:where([data-app="splitter"]).sheet-open, html:where([data-app="splitter"]).
 :where([data-app="splitter"]) .ticks .tk svg { width: 17px; height: 17px; stroke-width: 3; }
 :where([data-app="splitter"]) .tick.ok .tk { background: var(--accent); color: var(--on-accent); }
 :where([data-app="splitter"]) .tick.bad .tk { background: transparent; color: var(--warn); outline: 1.5px dashed var(--warn); outline-offset: -1.5px; }
+/* a step that can't be checked yet (nothing to claim before there are items): dashed like any step not done, in grey, as it isn't yours to fix now */
+:where([data-app="splitter"]) .tick.na .tk { background: var(--bg); outline: 1.5px dashed var(--faint); outline-offset: -1.5px; }
 :where([data-app="splitter"]) .tick small { font-size: 12px; font-weight: 600; color: var(--muted); }
 :where([data-app="splitter"]) .tick.ok small { color: var(--text); }
 :where([data-app="splitter"]) .tick.bad small { color: var(--warn); }
