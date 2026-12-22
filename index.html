@@ -2876,20 +2876,8 @@
     const list = checks(last), bad = (c) => c.ok === false && !c.todo, toFix = list.filter(bad).length, toDo = list.filter((c) => c.ok === false && c.todo).length;
     const short = { "Bill total": "Total", "Items total": "Items", "Claimed": "Claimed", "Payments total": "Paid", "Done": "Done" };
     const mark = (c) => c.ok === true ? ICON.check : bad(c) ? "!" : "";
-    const fixes = list.filter((c) => (c.ok === false && !c.later) || c.action);
     setHTML(box, '<div class="card-head"><h2>Checklist</h2><span class="count">' + ([toFix ? toFix + " to fix" : "", toDo ? toDo + " to do" : ""].filter(Boolean).join(" · ") || "All good") + "</span></div>" +
-      '<div class="ticks">' + list.map((c) => '<div class="tick ' + (c.ok === true ? "ok" : bad(c) ? "bad" : "todo") + '" data-go="' + c.key + '" role="button" tabindex="0"><span class="tk">' + mark(c) + "</span><small>" + esc(short[c.label] || c.label) + "</small></div>").join("") + "</div>" +
-      fixes.map((c) => '<div class="check ' + (bad(c) ? "bad" : "todo") + (c.action ? "" : " noact") + '" data-go="' + c.key + '" role="button" tabindex="0">' +
-        '<span class="cl">' + esc(c.label) + "</span>" + '<span class="cv">' + esc(c.value) + (c.note ? "<small>" + esc(c.note) + "</small>" : "") + "</span>" +
-        (c.action ? '<span class="cact"><button class="btn small dark" data-act="' + c.action.act + '">' + esc(c.action.label) + "</button></span>" : "") + "</div>").join("") + idleNote());
-  }
-
-  function idleNote() {
-    if (!scanMode() || !Object.values(state.items).some((it) => !it.draft)) return "";
-    const idle = last.people.filter((p) => !last.lines[p.id].length).map((p) => personName(p.id));
-    if (!idle.length) return "";
-    const names = idle.length === last.people.length ? "Nobody has" : (idle.length > 1 ? idle.slice(0, -1).join(", ") + " and " + idle[idle.length - 1] + " haven't" : idle[0] + " hasn't");
-    return '<p class="check-note">' + esc(names) + " claimed anything yet.</p>";
+      '<div class="ticks">' + list.map((c) => '<div class="tick ' + (c.ok === true ? "ok" : bad(c) ? "bad" : "todo") + '" data-go="' + c.key + '" role="button" tabindex="0"><span class="tk">' + mark(c) + "</span><small>" + esc(short[c.label] || c.label) + "</small></div>").join("") + "</div>");
   }
 
   function renderCounts() {
@@ -2963,9 +2951,9 @@
           (isPaid(t) ? paidPill(t) : "") + "</span><b>" + money(t.amt) + "</b>" + forWho(t.from) + "</div>").join("") +
         "</div>").join("");   // forWho: "(for Mathilde and Michael)", a line of its own, under
     }
-    const canLock = canAdmin() && !state.meta.locked, toFix = checks(r).filter((c) => c.ok === false && !c.later).length;
+    const canLock = canAdmin() && !state.meta.locked && !checks(r).some((c) => c.ok !== true && !c.later);
     h += '<div class="actions"><button class="btn dark" data-act="share">' + ICON.share + "Share summary</button>" +
-      (canLock ? '<button class="btn dark" data-act="lock">' + ICON.lock + "Lock bill" + (toFix ? " (" + toFix + " to fix)" : "") + "</button>" : "") + "</div>";
+      (canLock ? '<button class="btn dark" data-act="lock">' + ICON.lock + "Lock bill</button>" : "") + "</div>";
     if (canAdmin() && state.meta.locked) h += '<div class="actions"><button class="btn dark" data-act="unlock">' + ICON.unlock + "Unlock</button>" +
       '<button class="btn danger" data-act="settle">Delete bill</button></div>';
     if (apart) h = h.replace('<div class="subhead">Who pays whom</div>', "");
