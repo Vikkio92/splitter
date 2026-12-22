@@ -2905,6 +2905,10 @@
         "<span>Food &amp; drinks</span><span>" + money(food) + "</span>" +
         "<span>+ service</span><span>" + money(r.svc[id]) + "</span>" +
         "<span>− already paid</span><span>" + money(r.paid[id]) + "</span>";
+      // what's left once what they've paid comes off, as their receipt ends: to pay, to receive, or who pays for them
+      r.covers[id].forEach((c) => { bd += "<span>+ " + esc(personName(c)) + "’s share</span><span>" + money(r.net[c]) + "</span>"; });
+      const end = r.payer[id] ? esc(personName(r.payer[id])) + " pays" : net > 0 ? "To pay" : net < 0 ? "To receive" : "Nothing to pay";
+      bd += '<span class="sep"></span><span class="strong">' + end + '</span><span class="strong">' + money(r.payer[id] ? net : Math.abs(net > 0 ? r.due[id] : net)) + "</span>";
       const meRow = id === myself();
       const bal = !r.balanced || !net ? "" : '<span class="' + (net > 0 ? "owe" : "owed") + '">' + (net > 0 ? "−" : "+") + money(Math.abs(net)) + "</span>";
       h += '<details class="person' + (meRow ? " me" : "") + '" data-p="' + id + '"' + (open.has(id) ? " open" : "") + "><summary>" + avatar(id) +
