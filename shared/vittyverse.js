@@ -157,36 +157,41 @@
     if (t && !t.disabled) tick();
   }, true);
   // Since iOS 26.5 an iPhone only ticks when a finger itself flips a switch: one flipped from code (tick() above) no
-  // longer does. So as a finger lands on a button, a tab or a row that opens, an invisible switch's label goes under it,
-  // inside that element: the tap lands on the label, the label flips its switch (the tick) and the tap goes on to the
-  // element as before. It's taken away as soon as the tap is done, or when the finger scrolls instead. A held press
-  // can't tick this way (no tap flips anything when the timer fires), and a link, picker or field isn't covered.
-  let pad = null, padTimer = 0;
+  // longer does. So as a finger lands on a button, a tab or a row that opens, an invisible switch's label is laid over
+  // the page right under it: the tap lands on the label, which passes the tap on to what was under the finger, then
+  // flips its switch (the tick). The label sits on the page itself, not in the button, so a tap that redraws the
+  // button (claiming an item) can't take it away before it ticks. It goes as soon as the tap is done, or when the
+  // finger moves (a scroll, a drag along the tab bar). A held press can't tick this way, and a link, picker or field
+  // isn't covered.
+  let pad = null, padTimer = 0, padAt = null;
   const unpad = () => { clearTimeout(padTimer); if (pad) { pad.remove(); pad = null; } };
   document.addEventListener("pointerdown", (e) => {
     unpad();
     if (e.pointerType !== "touch" || !e.isPrimary || navigator.vibrate || !e.target.closest) return;
-    const el = e.target.closest('button, summary, [role="button"], [role="tab"]');
+    const el = e.target.closest('button, summary, [role="button"], [role="tab"]'), under = e.target;
     if (!el || el.disabled) return;
     const label = document.createElement("label"), sw = document.createElement("input");
     label.setAttribute("data-vv-haptic", ""); label.setAttribute("aria-hidden", "true");
-    label.style.cssText = "position:absolute;left:0;top:0;width:48px;height:48px;margin:0;padding:0;border:0;z-index:2147483647;opacity:0;" +
+    label.style.cssText = "position:fixed;left:0;top:0;width:48px;height:48px;margin:0;padding:0;border:0;z-index:2147483647;opacity:0;" +
       "touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none";
     sw.type = "checkbox"; sw.setAttribute("switch", ""); sw.tabIndex = -1; sw.setAttribute("aria-hidden", "true");
     sw.style.cssText = "position:absolute;left:0;top:0;width:1px;height:1px;margin:0;opacity:0;visibility:hidden;pointer-events:none";
-    sw.addEventListener("click", (ev) => ev.stopPropagation());   // the element hears the tap once, from the label
-    label.addEventListener("click", () => {
-      // the label takes the tap's own default, so a row's summary is opened or closed here if it wasn't
-      const d = el.tagName === "SUMMARY" && el.parentElement && el.parentElement.tagName === "DETAILS" ? el.parentElement : null, was = d && d.open;
-      setTimeout(() => { if (d && d.open === was) d.open = !was; unpad(); }, 0);
+    sw.addEventListener("click", (ev) => ev.stopPropagation());   // the switch's flip is no tap the app should hear
+    label.addEventListener("click", (ev) => {
+      ev.stopPropagation();   // the app hears the tap from what was under the finger instead
+      const to = under.isConnected ? under : el.isConnected ? el : null;
+      if (to) to.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, composed: true, view: window, detail: ev.detail || 1,
+        clientX: ev.clientX, clientY: ev.clientY, screenX: ev.screenX, screenY: ev.screenY }));
+      setTimeout(unpad, 0);   // after the label has flipped its switch
     });
     label.appendChild(sw);
-    el.appendChild(label);
+    document.body.appendChild(label);
     const r = label.getBoundingClientRect();   // where left:0, top:0 put it, so it can be centred under the finger
     label.style.left = (e.clientX - r.left - 24) + "px";
     label.style.top = (e.clientY - r.top - 24) + "px";
-    pad = label;
+    pad = label; padAt = { x: e.clientX, y: e.clientY };
   }, true);
+  document.addEventListener("pointermove", (e) => { if (pad && Math.hypot(e.clientX - padAt.x, e.clientY - padAt.y) > 10) unpad(); }, true);
   document.addEventListener("pointercancel", unpad, true);
   document.addEventListener("pointerup", () => { clearTimeout(padTimer); padTimer = setTimeout(unpad, 800); }, true);
 
