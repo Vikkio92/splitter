@@ -149,7 +149,7 @@ html.vv-splashing { overflow: hidden; }   /* the splash isn't fixed (see vittyve
   --owe: var(--danger); --owe-bg: color-mix(in srgb, var(--danger) 16%, var(--bg)); --owed: var(--good); --owed-bg: var(--good-bg);
   --display: transparent; --on-display: var(--text); --display-muted: var(--muted); --display-track: var(--surface-2);
   --accent-ink: #4f6a00;
-  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2322a35a' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5 10 17l9-10'/%3E%3C/svg%3E");
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234f6a00' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5 10 17l9-10'/%3E%3C/svg%3E");
   --bang: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e09a2b' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M12 5v9M12 19v.01'/%3E%3C/svg%3E");
 }
 :root[data-app="gymmer"] {
@@ -182,8 +182,8 @@ html.vv-splashing { overflow: hidden; }   /* the splash isn't fixed (see vittyve
   :root[data-app="gymmer"]:not([data-theme="light"]) { --body: #1c1c1f; --muscle-0: #2c2c31; --heat: #ff4a36; }
 }
 :root[data-app="gymmer"][data-theme="dark"] { --body: #1c1c1f; --muscle-0: #2c2c31; --heat: #ff4a36; }
-@media (prefers-color-scheme: dark) { :root[data-app="splitter"]:not([data-theme="light"]) { --accent-ink: var(--accent); } }
-:root[data-app="splitter"][data-theme="dark"] { --accent-ink: var(--accent); }
+@media (prefers-color-scheme: dark) { :root[data-app="splitter"]:not([data-theme="light"]) { --accent-ink: var(--accent); --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c9f53b' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5 10 17l9-10'/%3E%3C/svg%3E"); } }
+:root[data-app="splitter"][data-theme="dark"] { --accent-ink: var(--accent); --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c9f53b' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5 10 17l9-10'/%3E%3C/svg%3E"); }
 
 /* =====================================================================
    3. Shared components
@@ -260,6 +260,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .badge.always, .badge.more { background: var(--good-bg); color: var(--good); }
 .badge.less, .badge.missing { background: var(--warn-bg); color: var(--warn); }
 .badge.never { background: var(--danger); color: #fff; }
+.badge.accent { background: var(--accent); color: var(--on-accent); }
+button.badge { border: 0; font-family: inherit; line-height: inherit; cursor: pointer; }
 /* a badge by a section's heading or a row's name (Watcher's Owner, on what only the owner sees): smaller, beside it */
 .subhead .badge, .li .t .badge { margin-left: 7px; font-size: 10px; padding: 2px 7px; vertical-align: 1px; }
 .search, .field input[type=text], .field input[type=url], .field input[type=password], .field select, .field textarea { font: inherit; font-size: 17px; color: var(--text); background: var(--fill); border: 1.5px solid transparent; border-radius: var(--r-sm); padding: 9px 12px; min-width: 0; width: 100%; -webkit-appearance: none; appearance: none; }
@@ -624,7 +626,6 @@ html:where([data-app="splitter"]) { -webkit-text-size-adjust: 100%; }
 :where([data-app="splitter"]) .legal a { color: inherit; }
 :where([data-app="splitter"]) .code-big { font: 700 44px/1 var(--display-font); letter-spacing: 0.08em; text-align: center; padding: 18px 0; background: var(--surface-2); border-radius: 18px; font-variant-numeric: tabular-nums; }
 :where([data-app="splitter"]) .code-label { text-align: center; color: var(--muted); font-size: 13px; margin: 0 0 8px; }
-:where([data-app="splitter"]) button.role.code { cursor: pointer; letter-spacing: .08em; }
 :where([data-app="splitter"]) .title-row .icon-btn { margin-top: -2px; }
 :where([data-app="splitter"]) .whoami { margin: -10px 0 12px; font-size: 12px; font-weight: 600; color: var(--muted); }
 :where([data-app="splitter"]) body.home .whoami { display: none; }
@@ -649,14 +650,10 @@ html:where([data-app="splitter"]) { -webkit-text-size-adjust: 100%; }
 :where([data-app="splitter"]) .display { background: var(--display); color: var(--on-display); border-radius: 28px; padding: 20px 22px 22px; margin-bottom: 12px; }
 :where([data-app="splitter"]) .d-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 26px; }
 :where([data-app="splitter"]) .d-label { font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--display-muted); }
-:where([data-app="splitter"]) .d-tag { font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: var(--display-track); }
 :where([data-app="splitter"]) .d-total { font: 700 56px/1.05 var(--display-font); letter-spacing: -0.04em; margin: 10px 0 6px; font-variant-numeric: tabular-nums; word-break: break-all; }
 :where([data-app="splitter"]) .d-total .cur { font-size: 0.55em; vertical-align: 0.55em; margin-right: 2px; letter-spacing: 0; }
 :where([data-app="splitter"]) .d-total .dec { color: var(--display-muted); }
 :where([data-app="splitter"]) .d-sub { font-size: 14px; color: var(--display-muted); font-variant-numeric: tabular-nums; }
-:where([data-app="splitter"]) .d-bar { height: 8px; border-radius: 999px; background: var(--display-track); margin: 16px 0 8px; overflow: hidden; }
-:where([data-app="splitter"]) .d-bar i { display: block; height: 100%; border-radius: inherit; background: var(--on-display); transition: width .3s ease; }
-:where([data-app="splitter"]) .d-paid { display: flex; justify-content: space-between; font-size: 13px; color: var(--display-muted); font-variant-numeric: tabular-nums; }
 :where([data-app="splitter"]) .card-head { padding: 0 4px; }
 :where([data-app="splitter"]) .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
 :where([data-app="splitter"]) h2 { font: 600 18px/1.2 var(--display-font); letter-spacing: -0.01em; margin: 0; }
@@ -668,7 +665,7 @@ html:where([data-app="splitter"]) { -webkit-text-size-adjust: 100%; }
 :where([data-app="splitter"]) .tile span { display: block; font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: .02em; }
 :where([data-app="splitter"]) .tile input { background: transparent; border: 0; padding: 2px 0 0; font: 600 20px/1.3 var(--display-font); border-radius: 0; }
 :where([data-app="splitter"]) .tile input:focus { border: 0; box-shadow: inset 0 -2px 0 var(--focus); }
-:where([data-app="splitter"]) .av { --c: #999; width: 30px; height: 30px; border-radius: 50%; background: var(--c); color: #111; display: inline-grid; place-items: center; font: 700 10.5px/1 var(--display-font); letter-spacing: -.03em; white-space: nowrap; overflow: hidden; flex: none; }
+:where([data-app="splitter"]) .av { --c: #999; width: 30px; height: 30px; border-radius: 50%; background: var(--c); color: var(--on-module); display: inline-grid; place-items: center; font: 700 10.5px/1 var(--display-font); letter-spacing: -.03em; white-space: nowrap; overflow: hidden; flex: none; }
 /* the first three letters of the name (Vit), so it's clear whose bubble it is */
 :where([data-app="splitter"]) .av.sm { width: 20px; height: 20px; font-size: 7.5px; }
 :where([data-app="splitter"]) .av.more { --c: var(--surface); color: var(--text); }   /* "+2": the rest, named with a tap */
@@ -704,7 +701,7 @@ html:where([data-app="splitter"]) { -webkit-text-size-adjust: 100%; }
 :where([data-app="splitter"]) .item.locked .chip:not(.on) { display: none; }
 :where([data-app="splitter"]) .item.locked .chip.on { border-color: transparent; color: var(--text); }   /* not the shared chip's on-key ink: on a confirmed item's dark card it vanished */
 :where([data-app="splitter"]) .item.locked .qty:placeholder-shown { visibility: hidden; }
-:where([data-app="splitter"]) .payrow { display: grid; grid-template-columns: 1fr 1fr 104px 32px; gap: 6px; align-items: center; }
+:where([data-app="splitter"]) .payrow { display: grid; grid-template-columns: 20px 1fr 1fr 104px 32px; gap: 6px; align-items: center; }
 :where([data-app="splitter"]) .payrow + .payrow { margin-top: 8px; }
 /* a payment being added or edited: outlined like a draft item, with its Confirm underneath; a confirmed one is
    read-only, with the pencil where the remove button was */
@@ -735,10 +732,6 @@ html:where([data-app="splitter"]) { -webkit-text-size-adjust: 100%; }
 :where([data-app="splitter"]) .lines .strong { font-weight: 700; color: var(--text); }
 :where([data-app="splitter"]) .lines .big { font: 700 19px var(--display-font); color: var(--text); }
 :where([data-app="splitter"]) .subhead { font: 600 13px var(--font); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 18px 0 6px; }
-:where([data-app="splitter"]) .transfer { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: var(--surface-2); border-radius: 14px; font-weight: 500; }
-:where([data-app="splitter"]) .transfer + .transfer { margin-top: 6px; }
-:where([data-app="splitter"]) .transfer .arrow { color: var(--muted); }
-:where([data-app="splitter"]) .transfer b { margin-left: auto; font: 700 17px var(--display-font); font-variant-numeric: tabular-nums; }
 :where([data-app="splitter"]) .actions { display: flex; gap: 8px; margin-top: 16px; }
 :where([data-app="splitter"]) .actions .btn { flex: 1; white-space: nowrap; }
 :where([data-app="splitter"]) .receipt-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
@@ -757,9 +750,11 @@ html:where([data-app="splitter"]) { -webkit-text-size-adjust: 100%; }
 :where([data-app="splitter"]) .rcpt .lines .sep.solid { border-top: 1.5px solid var(--line); margin-top: 8px; }
 :where([data-app="splitter"]) .rcpt .lines .big { font-size: 22px; }
 /* Settle up: how the amount comes about, under it */
-:where([data-app="splitter"]) .banner .calc { margin: -4px 0 10px; font-size: 13px; opacity: .8; font-variant-numeric: tabular-nums; }
-/* the line under a bill's name: "Vittorio · Admin · ● Live" */
-:where([data-app="splitter"]) .whoami .live { display: inline-block; width: 7px; height: 7px; margin-right: 5px; vertical-align: 1px; }
+:where([data-app="splitter"]) .banner .calc { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; margin: -2px 0 12px; font-size: 14px; font-variant-numeric: tabular-nums; }
+:where([data-app="splitter"]) .banner .calc span { opacity: .75; }
+:where([data-app="splitter"]) .banner .calc b { font-weight: 600; text-align: right; }
+/* the line under a bill's name: "Vittorio · Admin" and a badge, LIVE in lime */
+:where([data-app="splitter"]) .whoami .badge { margin-left: 4px; vertical-align: 1px; font-size: 10px; padding: 2px 7px; }
 :where([data-app="splitter"]) .banner { border-radius: 20px; padding: 16px 18px; margin-bottom: 16px; }
 :where([data-app="splitter"]) .banner .lead { font-size: 14px; font-weight: 600; }
 :where([data-app="splitter"]) .banner .amt { font: 700 40px/1.1 var(--display-font); letter-spacing: -0.03em; margin: 2px 0 10px; font-variant-numeric: tabular-nums; }
@@ -777,10 +772,10 @@ html:where([data-app="splitter"]) { -webkit-text-size-adjust: 100%; }
 :where([data-app="splitter"]) .pf-for { font-size: 13px; opacity: .75; white-space: nowrap; }
 /* in a payment's row, "(for Mathilde and Michael)" is a line of its own under the row, lined up with the names, so
    the row itself is as short as the others and the amount always stays whole and inside it */
-:where([data-app="splitter"]) .transfer, :where([data-app="splitter"]) .banner .to { flex-wrap: wrap; row-gap: 0; }
-:where([data-app="splitter"]) .transfer > span, :where([data-app="splitter"]) .banner .to > span { min-width: 0; }
-:where([data-app="splitter"]) .transfer b, :where([data-app="splitter"]) .banner .to b { flex: none; padding-left: 4px; }
-:where([data-app="splitter"]) .transfer .pf-for, :where([data-app="splitter"]) .banner .to .pf-for { flex: 1 0 100%; padding-left: 28px; white-space: normal; }
+:where([data-app="splitter"]) .banner .to { flex-wrap: wrap; row-gap: 0; }
+:where([data-app="splitter"]) .banner .to > span { min-width: 0; }
+:where([data-app="splitter"]) .banner .to b { flex: none; padding-left: 4px; }
+:where([data-app="splitter"]) .banner .to .pf-for { flex: 1 0 100%; padding-left: 28px; white-space: normal; }
 :where([data-app="splitter"]) .btn.pf-yes { background: var(--owe); color: #fff; }
 :where([data-app="splitter"]) .btn.pf-ask { width: 100%; margin-top: 8px; }
 :where([data-app="splitter"]) .pf-wait { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; padding: 8px 0 0; margin-top: 4px; border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent); }
@@ -806,7 +801,6 @@ html:where([data-app="splitter"]) { -webkit-text-size-adjust: 100%; }
 :where([data-app="splitter"]) .check .cv { grid-column: 3; grid-row: 1; }
 :where([data-app="splitter"]) .check.noact .cv { grid-column: 2 / 4; }
 :where([data-app="splitter"]) #checks.flash { animation: flash .9s ease 2; }
-:where([data-app="splitter"]) #modeSeg { margin: 0 0 12px; }
 /* a bill in tabs: only the open tab's sections show, with room under them for the tab bar */
 :where([data-app="splitter"]) .off-tab { display: none !important; }
 :where([data-app="splitter"]) body.tabbed { padding-bottom: calc(env(safe-area-inset-bottom) + 96px); }
@@ -951,10 +945,6 @@ html:where([data-app="splitter"]) { -webkit-text-size-adjust: 100%; }
 :where([data-app="splitter"]) .item.flash { animation: flash .9s ease 2; }
 :where([data-app="splitter"]) #addItem { margin-top: 20px; }
 :where([data-app="splitter"]) .item.locked .chip { background: none; padding: 2px 6px 2px 0; font-size: 13px; }
-:where([data-app="splitter"]) .seg { display: flex; gap: 4px; padding: 4px; margin-top: 4px; background: var(--surface); border-radius: 13px; }
-:where([data-app="splitter"]) .seg button { flex: 1; min-height: 38px; border-radius: 10px; font-weight: 600; font-size: 14px; color: var(--muted); }
-:where([data-app="splitter"]) .seg button.on { background: var(--key); color: var(--on-key); }
-:where([data-app="splitter"]) .seg button:disabled { cursor: default; }
 :where([data-app="splitter"]) .claim { width: 34px; height: 34px; border-radius: 10px; border: 2px solid color-mix(in srgb, var(--text) 25%, transparent); background: var(--surface); color: var(--on-accent); font: 700 16px/1 var(--display-font); display: grid; place-items: center; padding: 0; }
 :where([data-app="splitter"]) .claim.on { background: var(--accent); border-color: var(--accent); }
 :where([data-app="splitter"]) .claim.frac { font-size: 12px; letter-spacing: -.02em; }   /* your share, as 1/2 or 2/3 */
@@ -977,7 +967,6 @@ html:where([data-app="splitter"]) { -webkit-text-size-adjust: 100%; }
 :where([data-app="splitter"]) body.scan .item-foot .edit { margin-left: auto; }
 :where([data-app="splitter"]) .btn.nosvc { min-height: 30px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: none; color: var(--muted); box-shadow: inset 0 0 0 1.5px var(--line); }
 :where([data-app="splitter"]) .btn.nosvc.on { color: var(--text); box-shadow: inset 0 0 0 1.5px var(--text); }
-:where([data-app="splitter"]) .ns-tag { font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
 :where([data-app="splitter"]) #scanBtn { margin-top: 20px; }
 :where([data-app="splitter"]) .split-note { margin: -4px 4px 10px; font-size: 13px; color: var(--muted); }
 :where([data-app="splitter"]) .item:not(.locked) .item-foot { align-items: center; }
@@ -1000,14 +989,10 @@ html:where([data-app="splitter"]).sheet-open, html:where([data-app="splitter"]).
   :where([data-app="splitter"]) .item-row { grid-template-columns: 1fr 36px 84px 24px; }
   :where([data-app="splitter"]) .item:not(.locked) .btn.confirm { width: 84px; }
   :where([data-app="splitter"]) body.scan .item-row { grid-template-columns: 32px 1fr 36px 84px 24px; }
-  :where([data-app="splitter"]) .payrow { grid-template-columns: 1fr 1fr 92px 28px; }
+  :where([data-app="splitter"]) .payrow { grid-template-columns: 20px 1fr 1fr 92px 28px; }
   :where([data-app="splitter"]) .d-total { font-size: 48px; }
 }
 :where([data-app="splitter"]) .scrim { display: block; z-index: auto; align-items: normal; justify-content: normal; }
-:where([data-app="splitter"]) .toast { display: block; gap: normal; align-items: normal; }
-:where([data-app="splitter"]) .toast.show { animation: none; }
-:where([data-app="splitter"]) .seg button { padding: revert; }
-:where([data-app="splitter"]) .seg button.on { box-shadow: none; }
 :where([data-app="splitter"]) .card .seg, :where([data-app="splitter"]) .sheet .seg { background: var(--surface); }
 :where([data-app="splitter"]) .chips { padding: 0; overflow: visible; }
 :where([data-app="splitter"]) .chip { flex: initial; min-height: 0; }
@@ -1021,11 +1006,8 @@ html:where([data-app="splitter"]).sheet-open, html:where([data-app="splitter"]).
 :where([data-app="splitter"]) .card-head h2 { font: 700 22px/1.2 var(--display-font); letter-spacing: -0.02em; }
 :where([data-app="splitter"]) .subhead { font: 700 22px/1.2 var(--display-font); letter-spacing: -0.02em; color: var(--text); text-transform: none; margin: 34px 0 6px; }
 :where([data-app="splitter"]) input, :where([data-app="splitter"]) select { border-radius: var(--r); }
-:where([data-app="splitter"]) .seg { border-radius: var(--r); background: var(--surface); }
-:where([data-app="splitter"]) .seg button { border-radius: 9px; }
 :where([data-app="splitter"]) .bill-row { background: none; border-radius: 0; padding: 12px 0; margin: 0 !important; border-bottom: 1px solid var(--line); }
 :where([data-app="splitter"]) .bill-row .bill-ico { background: var(--surface); }
-:where([data-app="splitter"]) .toast { background: var(--surface-2); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 8px 30px rgba(0, 0, 0, .6); color: var(--text); border-radius: var(--r); }
 /* rows: people, items, transfers and checks divided by hairlines; bill details as label over value, no tiles */
 :where([data-app="splitter"]) .count { font-size: 15px; color: var(--muted); }
 :where([data-app="splitter"]) .bar { background: none; padding: 0 0 12px; border-radius: 0; box-shadow: none; }
@@ -1049,17 +1031,16 @@ html:where([data-app="splitter"]).sheet-open, html:where([data-app="splitter"]).
 :where([data-app="splitter"]) .item .who .av { box-shadow: 0 0 0 2px var(--bg); }
 /* an item being added or edited is an object of its own, so it alone gets a panel */
 :where([data-app="splitter"]) .item:not(.locked) { background: var(--surface); border-radius: var(--r); padding: 10px; margin: 10px 0 !important; }
-:where([data-app="splitter"]) .item:not(.locked) input { background: var(--surface-2); border-radius: 10px; }
+:where([data-app="splitter"]) .item:not(.locked) input { background: var(--surface-2); border-radius: var(--r); }
 :where([data-app="splitter"]) .item.draft { box-shadow: none; }
 :where([data-app="splitter"]) .person { border-top: 0; border-bottom: 1px solid var(--line); }
-:where([data-app="splitter"]) .transfer { background: none; border-radius: 0; padding: 13px 0; margin: 0 !important; border-bottom: 1px solid var(--line); }
 :where([data-app="splitter"]) .check { border-radius: 0; padding: 12px 0; margin: 0 !important; border-bottom: 1px solid var(--line); background: none; }
 :where([data-app="splitter"]) .check.bad { outline: 0; }
 :where([data-app="splitter"]) .check.todo .cl::before, :where([data-app="splitter"]) .check.bad .cl::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); margin-right: 8px; vertical-align: 2px; }
 :where([data-app="splitter"]) .check.todo .cl::before { background: var(--graphite); }
 :where([data-app="splitter"]) .check.todo .cv small, :where([data-app="splitter"]) .check-note { color: var(--muted); }
 :where([data-app="splitter"]) .check .cl { font-weight: 500; }
-:where([data-app="splitter"]) .payrow:not(.draft) { padding: 6px 0; margin: 0 !important; border-bottom: 1px solid var(--line); }
+:where([data-app="splitter"]) .payrow:not(.draft) { padding: 12px 0; margin: 0 !important; border-bottom: 1px solid var(--line); }
 :where([data-app="splitter"]) .payrow.draft { background: var(--surface); box-shadow: none; border-radius: var(--r); padding: 10px; margin: 10px 0 !important; }
 :where([data-app="splitter"]) .payrow.draft input, :where([data-app="splitter"]) .payrow.draft select { background-color: var(--surface-2); }
 :where([data-app="splitter"]) input:disabled::placeholder { color: transparent; -webkit-text-fill-color: transparent; }
@@ -1070,8 +1051,8 @@ html:where([data-app="splitter"]).sheet-open, html:where([data-app="splitter"]).
 /* lime only for the main action and what's yours; the second action in white (ink in light mode) */
 :where([data-app="splitter"]) .btn.add { min-height: 52px; font-size: 17px; }
 :where([data-app="splitter"]) #scanBtn:not([hidden]) ~ #addItem { background: var(--surface); color: var(--text); }
-:where([data-app="splitter"]) .btn.confirm, :where([data-app="splitter"]) .sheet-actions .btn.dark { background: var(--key); color: var(--on-key); }
-:where([data-app="splitter"]) .sheet-actions .btn:not(.dark):not(.primary) { background: var(--surface-2); }
+:where([data-app="splitter"]) .btn.confirm, :where([data-app="splitter"]) .btn.key { background: var(--key); color: var(--on-key); }
+:where([data-app="splitter"]) .sheet-actions .btn:not(.key):not(.primary):not(.danger) { background: var(--surface-2); }
 :where([data-app="splitter"]) .btn.small { background: var(--surface); }
 :where([data-app="splitter"]) .btn.split, :where([data-app="splitter"]) .btn.edit { background: var(--surface-2); color: var(--text); }
 /* the claim boxes: boxes, not circles */
@@ -1089,11 +1070,11 @@ html:where([data-app="splitter"]).sheet-open, html:where([data-app="splitter"]).
 :where([data-app="splitter"]) .title-row .icon-btn { background: none; box-shadow: none; }
 :where([data-app="splitter"]) body.home .title-row { right: 24px; }
 /* receipt-like figures */
-:where([data-app="splitter"]) .money input, :where([data-app="splitter"]) .pshare, :where([data-app="splitter"]) .transfer b, :where([data-app="splitter"]) .check .cv, :where([data-app="splitter"]) .lines {
+:where([data-app="splitter"]) .money input, :where([data-app="splitter"]) .pshare, :where([data-app="splitter"]) .check .cv, :where([data-app="splitter"]) .lines {
   font-family: var(--display-font); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
 :where([data-app="splitter"]) .money input { font-weight: 600; font-size: 17px; }
 :where([data-app="splitter"]) .money .cur { color: var(--faint); }
-:where([data-app="splitter"]) .pshare, :where([data-app="splitter"]) .transfer b { font-size: 17px; font-weight: 600; }
+:where([data-app="splitter"]) .pshare { font-size: 17px; font-weight: 600; }
 :where([data-app="splitter"]) .pname { font-size: 17px; }
 :where([data-app="splitter"]) .person .lines { color: var(--muted); }
 :where([data-app="splitter"]) .bill-switch { font: 700 32px/1.12 var(--display-font); letter-spacing: -0.025em; padding-top: 6px; }
@@ -1109,7 +1090,6 @@ html:where([data-app="splitter"]).sheet-open, html:where([data-app="splitter"]).
    when there isn't room), and who it belongs to: a slice each, yours in lime, what's unclaimed as an outline */
 :where([data-app="splitter"]) .display { background: none; border-radius: 0; padding: 6px 0 0; margin: 0; }
 :where([data-app="splitter"]) .d-label { font: 600 13px/1 var(--font); letter-spacing: 0.06em; color: var(--muted); }
-:where([data-app="splitter"]) .d-tag { background: var(--surface); color: var(--text); font-weight: 600; }
 :where([data-app="splitter"]) .d-total { font: 700 76px/1 var(--display-font); letter-spacing: -0.045em; }
 :where([data-app="splitter"]) .d-total .cur { font-size: 0.42em; vertical-align: 0.95em; color: var(--muted); margin-right: 4px; }
 :where([data-app="splitter"]) .d-total .dec { font-size: 0.42em; vertical-align: 0.95em; color: var(--muted); letter-spacing: -0.02em; margin-left: 2px; }
@@ -1133,26 +1113,28 @@ html:where([data-app="splitter"]).sheet-open, html:where([data-app="splitter"]).
 :where([data-app="splitter"]) .d-names span.left.tight b { position: absolute; right: 0; top: 0; }
 
 /* currency: £ $ € ¥ as a small dropdown beside the Bill heading in Setup */
-:where([data-app="splitter"]) select.cur-pick { width: auto; min-height: 0; padding: 4px 28px 4px 10px; font: 600 16px var(--display-font); background-color: var(--surface); background-position: right 8px center; background-size: 14px; border-radius: 8px; }
+:where([data-app="splitter"]) select.cur-pick { width: auto; min-height: 0; padding: 4px 28px 4px 10px; font: 600 16px var(--display-font); background-color: var(--surface); background-position: right 8px center; background-size: 14px; border-radius: var(--r); }
 :where([data-app="splitter"]) select.cur-pick:disabled { opacity: 1; background-image: none; padding-right: 10px; }
 
 /* paid back: "I've paid Jack" (or "Adam has paid me"), then a tick with Undo; a receipt that's all paid turns quiet */
 :where([data-app="splitter"]) .btn.paid-btn { width: 100%; margin: 8px 0 4px; }
-:where([data-app="splitter"]) .banner .btn.paid-btn { background: color-mix(in srgb, currentColor 14%, transparent); color: inherit; }
+:where([data-app="splitter"]) .banner .btn.dark { background: color-mix(in srgb, currentColor 14%, transparent); color: inherit; }
 :where([data-app="splitter"]) .banner.paid .amt { opacity: .55; }
 /* Paid back, in Who pays whom and the receipt: a Paid pill beside the name (tap it to undo), and the amount struck through in its own colour */
 :where([data-app="splitter"]) .xg-from > span:not(.av), :where([data-app="splitter"]) .banner .to > span:not(.av) { display: inline-flex; align-items: center; gap: 8px; }
-:where([data-app="splitter"]) .pill-paid { border: 0; font-family: inherit; font-style: normal; font-size: 11px; font-weight: 700; line-height: 1; padding: 4px 7px; border-radius: 999px; background: var(--accent); color: #0b0c08; }
+:where([data-app="splitter"]) .banner .to .badge.accent { background: var(--accent); color: var(--on-accent); }
 :where([data-app="splitter"]) .xg-from.paid > b, :where([data-app="splitter"]) .banner .to.paid > b { text-decoration: line-through; text-decoration-color: currentColor; text-decoration-thickness: 1.5px; }
 /* the top of Payments: the bill, paid, to go, a bar, and who paid what */
 :where([data-app="splitter"]) #paySum:empty { display: none; }
 :where([data-app="splitter"]) #paySum { margin: 0 4px 16px; }
 :where([data-app="splitter"]) .ps-bill { display: grid; gap: 2px; }
-:where([data-app="splitter"]) .ps-bill small { font-size: 13px; font-weight: 600; color: var(--muted); }
+
 :where([data-app="splitter"]) .ps-bill b { font: 700 34px/1.1 var(--display-font); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-:where([data-app="splitter"]) .ps-bill .dec { color: var(--muted); }
-:where([data-app="splitter"]) .ps-bar { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; margin: 12px 0 8px; }
-:where([data-app="splitter"]) .ps-bar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+:where([data-app="splitter"]) :is(.ps-bill b, .banner .amt) :is(.cur, .dec) { font-size: 0.55em; vertical-align: 0.62em; letter-spacing: 0; }
+:where([data-app="splitter"]) .ps-bill b :is(.cur, .dec) { color: var(--muted); }
+:where([data-app="splitter"]) .banner .amt :is(.cur, .dec) { opacity: .6; }
+:where([data-app="splitter"]) .banner .amt .cur { margin-right: 2px; }
+:where([data-app="splitter"]) #paySum .vv-progress { margin: 12px 0 8px; }
 :where([data-app="splitter"]) .ps-sub { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--muted); }
 :where([data-app="splitter"]) .ps-sub span:last-child { text-align: right; flex: none; }
 :where([data-app="splitter"]) .ps-sub b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
