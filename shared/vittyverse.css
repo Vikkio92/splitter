@@ -816,8 +816,18 @@ html:where([data-app="splitter"]) { -webkit-text-size-adjust: 100%; }
 :where([data-app="splitter"]) .how-hold .how-tap { animation-name: how-finger-hold; }
 :where([data-app="splitter"]) .how-hold .how-me { animation: none; }   /* you're on it already */
 :where([data-app="splitter"]) .how-leave .how-me { animation-name: how-before; }
+/* see how it's split: you're on it already; the finger taps the avatars, and the item's bar comes up under the row */
+:where([data-app="splitter"]) .how-who .claim { animation: none; background: var(--accent); border-color: var(--accent); }
+:where([data-app="splitter"]) .how-who .how-me { animation: none; }
+:where([data-app="splitter"]) .how-who .who { position: relative; }
+:where([data-app="splitter"]) .how-who .how-tap { left: 2px; top: -2px; }
+:where([data-app="splitter"]) .how-split { margin: 12px 2px 0; }
 :where([data-app="splitter"]) .how-tap { position: absolute; left: 30px; top: 28px; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in srgb, var(--text) 35%, transparent); border: 2px solid var(--text); box-shadow: 0 2px 10px rgba(0, 0, 0, .45); pointer-events: none; animation: how-finger 4s infinite; }
 :where([data-app="splitter"]) .how-step p { margin: 0 0 14px; color: var(--text); min-height: 3.2em; }
+/* the steps sit one on another, so the sheet is as tall as the tallest step and doesn't jump between them */
+:where([data-app="splitter"]) .how-steps { display: grid; }
+:where([data-app="splitter"]) .how-step { grid-area: 1 / 1; }
+:where([data-app="splitter"]) .how-step.off { visibility: hidden; pointer-events: none; }
 :where([data-app="splitter"]) .how-dots { display: flex; justify-content: center; gap: 4px; margin: 0 0 14px; }
 :where([data-app="splitter"]) .how-dots button { width: 22px; height: 22px; display: grid; place-items: center; }
 :where([data-app="splitter"]) .how-dots button::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--line); transition: background-color .2s, scale .2s; }

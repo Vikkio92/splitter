@@ -3399,7 +3399,7 @@
     const target = go === "paid" ? $("#paymentsCard") : $("#itemsCard");
     if (!target.hidden && getComputedStyle(target).display !== "none") target.scrollIntoView({ behavior: "smooth", block: "start" });
   });
-  // The Tutorial, for a guest: four steps (claim, share, claim more shares, take yourself off), each with a little looping picture of an item's row being tapped (drawn
+  // The Tutorial, for a guest: five steps (claim, share, claim more shares, take yourself off, see how an item's split), each with a little looping picture of an item's row being tapped (drawn
   // here, in the page: no image files), under it what the tap does. Next walks through them, and so does a swipe to
   // the left (to the right goes back); the dots jump. It doesn't swipe down to close, so a sideways swipe that drifts
   // down can't lose it: Got it, or a tap outside, closes it. It opens by itself the first time a guest sees a bill's
@@ -3408,15 +3408,21 @@
     const me = meId(), other = sorted(state.people).map((p) => p.id).find((id) => id !== me);
     const av = (pid, cls) => '<span class="av sm ' + (cls || "") + '" style="--c:' + (pid ? colorOf(pid) : "#999") + '">' + esc(pid ? avLabel(pid) : "?") + "</span>";
     // a row: the box (what it says before and after the tap), the item, who has it, its price, and the finger
-    const demo = (kind, before, after) => '<div class="how-demo how-' + kind + '"><div class="how-row">' +
+    const demo = (kind, before, after, under = "") => '<div class="how-demo how-' + kind + '"><div class="how-row">' +
       '<span class="claim"><b class="how-a">' + before + '</b><b class="how-b">' + after + "</b></span>" +
-      '<span class="how-name">Burrata</span><span class="who"><span class="stack">' + (kind === "claim" ? "" : av(other)) + av(me, "how-me") + "</span></span>" +
-      '<span class="how-price">' + esc(state.meta.currency) + ' 9.50</span></div><i class="how-tap"></i></div>';
+      '<span class="how-name">Burrata</span><span class="who"><span class="stack">' + (kind === "claim" ? "" : av(other)) + av(me, "how-me") + "</span>" +
+      (kind === "who" ? '<i class="how-tap"></i>' : "") + "</span>" +
+      '<span class="how-price">' + esc(state.meta.currency) + ' 9.50</span></div>' + (kind === "who" ? "" : '<i class="how-tap"></i>') + under + "</div>";
+    // what a tap on the avatars shows: the item's bar, half each (as allocBar draws it)
+    const half = esc(state.meta.currency) + "4.75", slice = (cls, name) => '<span class="' + cls + '" style="flex:1 1 0">' + name + " 1/2<b>" + half + "</b></span>";
+    const split = '<div class="how-split how-b"><div class="d-split"><i class="me" style="flex:1 1 0"></i><i style="flex:1 1 0"></i></div>' +
+      '<div class="d-names">' + slice("me", "You") + slice("", other ? esc(personName(other)) : "Them") + "</div></div>";
     tutorial([
       [demo("claim", "", "1"), "Tap the box next to an item to claim it."],
       [demo("share", "", "1/2"), "If someone already claimed it, tapping the box means you shared it, and you can claim your portion."],
       [demo("hold", "1/2", "2/3"), "Paying for more than one person? Press and hold the box to select more than one share."],
       [demo("leave", "1/2", ""), "Tap the box again to remove yourself from that item."],
+      [demo("who", "1/2", "1/2", split), "Tap the avatars next to an item to see how it's split so far."],
     ]);
   }
   // The offline Tutorial, the same way: the bill's code from the admin's phone to yours, your code back, and the copy
@@ -3441,7 +3447,7 @@
       const box = $("#mBody .how");
       if (!box) return;
       box.querySelectorAll(".how-step").forEach((el, i) => {
-        el.hidden = i !== step;
+        el.classList.toggle("off", i !== step);   // all the steps stay laid out, one on another: the sheet keeps its height
         if (i === step && from && !matchMedia("(prefers-reduced-motion: reduce)").matches)
           el.animate([{ transform: "translateX(" + from * 36 + "px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 220, easing: "cubic-bezier(.2, .8, .2, 1)" });
       });
@@ -3451,7 +3457,7 @@
     };
     sheet({
       title: "Tutorial",
-      body: '<div class="how">' + steps.map(([d, t]) => '<div class="how-step">' + d + "<p>" + esc(t) + "</p></div>").join("") +
+      body: '<div class="how"><div class="how-steps">' + steps.map(([d, t], i) => '<div class="how-step' + (i ? " off" : "") + '">' + d + "<p>" + esc(t) + "</p></div>").join("") + "</div>" +
         '<div class="how-dots">' + steps.map((_, i) => '<button aria-label="Step ' + (i + 1) + '"></button>').join("") + "</div></div>",
       buttons: [{ label: "Next", kind: "primary", stay: true, run: () => { if (step < steps.length - 1) { step++; show(1); } else if (closeSheet) closeSheet(true); } }],
       stay: true,
