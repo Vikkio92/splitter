@@ -79,9 +79,9 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #050504; --surface: #1b1c17; --surface-2: #2a2b25; --fill: #1b1c17; --text: #ffffff; --muted: #8f9188;
+    --bg: #050504; --surface: #2a2b25; --surface-2: #3a3b34; --fill: #2a2b25; --text: #ffffff; --muted: #8f9188;
     --line: rgba(240, 245, 215, 0.1); --on-accent: #000000; --key: #ffffff; --on-key: #000000;
-    --graphite: #45473d; --faint: #5b5d55; --bar: #0d0d0b; --bar-line: rgba(240, 245, 215, 0.14); --tab-idle: #7d7f77; --tab-wash: color-mix(in srgb, var(--accent) 13%, transparent);
+    --graphite: #57594f; --faint: #6e7068; --bar: #0d0d0b; --bar-line: rgba(240, 245, 215, 0.14); --tab-idle: #7d7f77; --tab-wash: color-mix(in srgb, var(--accent) 13%, transparent);
     --display: var(--accent); --on-display: #0b0b0c; --display-muted: rgba(11, 11, 12, 0.6); --display-track: rgba(11, 11, 12, 0.15);
     --danger: #ff7b72; --good: #4fd68a; --good-bg: #11291b; --info: #7fa8ff; --info-bg: #142240;
     --warn: #ffcc66; --warn-bg: #2e2410; --focus: #ffffff; --scroll: rgba(255, 255, 255, 0.2); --shadow: none;
@@ -92,9 +92,9 @@
   }
 }
 :root[data-theme="dark"] {
-  --bg: #050504; --surface: #1b1c17; --surface-2: #2a2b25; --fill: #1b1c17; --text: #ffffff; --muted: #8f9188;
+  --bg: #050504; --surface: #2a2b25; --surface-2: #3a3b34; --fill: #2a2b25; --text: #ffffff; --muted: #8f9188;
   --line: rgba(240, 245, 215, 0.1); --on-accent: #000000; --key: #ffffff; --on-key: #000000;
-    --graphite: #45473d; --faint: #5b5d55; --bar: #0d0d0b; --bar-line: rgba(240, 245, 215, 0.14); --tab-idle: #7d7f77; --tab-wash: color-mix(in srgb, var(--accent) 13%, transparent);
+    --graphite: #57594f; --faint: #6e7068; --bar: #0d0d0b; --bar-line: rgba(240, 245, 215, 0.14); --tab-idle: #7d7f77; --tab-wash: color-mix(in srgb, var(--accent) 13%, transparent);
   --display: var(--accent); --on-display: #0b0b0c; --display-muted: rgba(11, 11, 12, 0.6); --display-track: rgba(11, 11, 12, 0.15);
   --danger: #ff7b72; --good: #4fd68a; --good-bg: #11291b; --info: #7fa8ff; --info-bg: #142240;
   --warn: #ffcc66; --warn-bg: #2e2410; --focus: #ffffff; --scroll: rgba(255, 255, 255, 0.2); --shadow: none;
@@ -766,7 +766,7 @@ html:where([data-app="splitter"]) { -webkit-text-size-adjust: 100%; }
 :where([data-app="splitter"]) .btn.pay.revolut { background: var(--key); color: var(--on-key); }
 :where([data-app="splitter"]) .pay-note { font-size: 12px; opacity: .8; margin: 0 2px 6px; }
 /* pay for me: a request to pay someone's share (yes / no), who's waiting, and the ask button */
-:where([data-app="splitter"]) .banner.pf-req { background: var(--surface-2); color: var(--text); outline: 1.5px solid var(--owe); outline-offset: -1.5px; }
+:where([data-app="splitter"]) .banner.pf-req { background: var(--surface); color: var(--text); outline: 1.5px solid var(--owe); outline-offset: -1.5px; }
 :where([data-app="splitter"]) .banner.pf-req .lead { display: flex; align-items: center; gap: 8px; }
 :where([data-app="splitter"]) .banner .actions { margin-top: 10px; }
 :where([data-app="splitter"]) .pf-for { font-size: 13px; opacity: .75; white-space: nowrap; }
@@ -892,7 +892,7 @@ html:where([data-app="splitter"]) { -webkit-text-size-adjust: 100%; }
 :where([data-app="splitter"]) #mBody .code-big + .wide-btn { margin-top: 0; }
 :where([data-app="splitter"]) .btn.small.on { color: var(--owed); }
 :where([data-app="splitter"]) .banner.owed { background: var(--owed-bg); color: var(--owed); }
-:where([data-app="splitter"]) .banner.settled { background: var(--surface-2); color: var(--text); }
+:where([data-app="splitter"]) .banner.settled { background: var(--surface); color: var(--text); }
 :where([data-app="splitter"]) body.is-locked .edit { display: none !important; }
 :where([data-app="splitter"]) body.guest .admin-card, :where([data-app="splitter"]) body.guest #shareLink, :where([data-app="splitter"]) body.guest #display, :where([data-app="splitter"]) body.guest #results { display: none !important; }
 :where([data-app="splitter"]) body.guest.unpicked .edit { display: none !important; }

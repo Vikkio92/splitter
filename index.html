@@ -2682,7 +2682,7 @@
             '<button class="btn pf-yes" data-act="acceptPayFor" data-p="' + a + '">Pay for ' + an + "</button></div>" : "") + "</div>";
       });
       if (!r.balanced) {
-        top += '<div class="banner settled"><div class="lead">' + (you ? "Your" : name + "'s") + ' share so far</div><div class="amt">' + bigMoney(r.share[who]) +
+        top += '<div class="banner settled"><div class="lead">' + (net < 0 ? "To receive" : "To pay") + ' so far</div><div class="amt">' + bigMoney(Math.abs(net || 0)) +
           "</div>" + waitingFor(who) + "</div>";
       } else if (net > 0 && r.payer[who]) {
         // someone else is paying for them
@@ -2748,7 +2748,14 @@
       h += '<span class="sep"></span>' +
         '<span class="muted">Items</span><span>' + money(food) + "</span>" +
         '<span class="muted">Service (' + esc(String(num(state.meta.service))) + "%)</span><span>" + money(r.svc[who]) + "</span>" +
-        '<span class="sep solid"></span><span class="big">' + (you ? "Your share" : "Share") + '</span><span class="big">' + money(r.share[who]) + "</span></div></div>";
+        '<span class="sep solid"></span>';
+      // what's left: the share, the shares it covers and what's been paid towards the bill, then To pay or To receive
+      const by = r.payer[who];
+      if (by || r.covers[who].length || r.payLines[who].length) h += '<span class="strong">' + (you ? "Your share" : "Share") + '</span><span class="strong">' + money(r.share[who]) + "</span>" +
+        r.covers[who].map((c) => '<span class="muted">+ ' + esc(personName(c)) + "’s share</span><span>" + money(r.net[c]) + "</span>").join("") +
+        r.payLines[who].map((p) => '<span class="muted">Paid' + (p.note ? " · " + esc(p.note) : "") + "</span><span>−" + money(p.c) + "</span>").join("") + '<span class="sep solid"></span>';
+      h += '<span class="big">' + (by ? esc(personName(by)) + " pays" : net > 0 ? "To pay" : net < 0 ? "To receive" : "All square") + '</span><span class="big">' +
+        money(by ? net : net > 0 ? (r.due[who] ?? net) : Math.abs(net)) + "</span></div></div>";
       h += '<div class="actions"><button class="btn dark" data-act="shareReceipt">' + ICON.share + "Share receipt</button>" +
         (you && billId && meId() ? '<button class="btn dark" data-act="addMyMonzo">' + (payApps(who) ? '<span class="tk"></span>' : "") + "Pay links</button>" : "") + "</div>";
     }
@@ -2763,142 +2770,229 @@
     payForNews();
   }
 
-  // ---------- the receipt as a picture ----------
-  // Share receipt sends a picture of the receipt card, drawn here from what's on screen (its words, the colours of
-  // the theme, the fonts), so it looks like the app. It's drawn in one go, straight from the tap: a phone only opens
-  // the share sheet from a tap, and only for a moment.
-  function receiptPicture(who) {
-    const box = $("#receipt"), grid = box.querySelector(".lines");
-    if (!grid || !who) return null;
-    const probe = (prop, v) => { const s = document.createElement("span"); s.style[prop] = v; box.appendChild(s); const c = getComputedStyle(s)[prop]; s.remove(); return c; };
-    const ink = getComputedStyle(box).color, muted = probe("color", "var(--muted)"), rule = probe("color", "var(--line)");
-    const page = getComputedStyle(document.body).backgroundColor, card = getComputedStyle(box).backgroundColor;
+  // ---------- pictures: the receipt and the summary ----------
+  // Share receipt and Share summary send a picture, drawn here in the theme's colours and the app's fonts, so it
+  // looks like the app. It's drawn in one go, straight from the tap: a phone only opens the share sheet from a tap,
+  // and only for a moment. Both are the bill as it was locked: what's owed to whom, never who's paid back since.
+  function drawKit() {
+    const host = document.body;
+    const probe = (prop, v) => { const s = document.createElement("span"); s.style[prop] = v; host.appendChild(s); const c = getComputedStyle(s)[prop]; s.remove(); return c; };
     const sans = probe("fontFamily", "var(--font)"), disp = probe("fontFamily", "var(--display-font)");
-    const F = (weight, px, fam) => weight + " " + px + "px " + (fam || sans);
-    const W = 360, M = 12, P = 18, X = M + P, CW = W - 2 * X;   // the size it's drawn at, in the app's own pixels
-    const meas = document.createElement("canvas").getContext("2d"), ops = [];
-    let y = X;
-    // runs of text ({t, font, color, alpha}) wrapped to a width: lines of words, each with its x
-    function wrap(runs, maxW) {
-      const out = [[]]; let x = 0;
+    const F = (weight, px, fam) => weight + " " + px + "px " + (fam === 1 ? disp : sans);
+    const W = 360, M = 12, P = 18, X = M + P, CW = W - 2 * X;
+    const meas = document.createElement("canvas").getContext("2d");
+    const k = {
+      ink: probe("color", "var(--text)"), muted: probe("color", "var(--muted)"), rule: probe("color", "var(--line)"),
+      page: getComputedStyle(document.body).backgroundColor, surf: probe("backgroundColor", "var(--surface)"),
+      F, X, CW, RX: X - 8, RW: CW + 16, ops: [], y: X,
+    };
+    k.IX = k.RX + 18; k.IW = k.RW - 36;   // inside a container
+    k.width = (font, t) => { meas.font = font; return meas.measureText(t).width; };
+    // runs of text ({t, font, color, alpha}) wrapped to a width, from y down, left-aligned (or right): its height
+    k.words = (runs, left, maxW, lh, right) => {
+      const ls = [[]]; let x = 0;
       runs.forEach((r) => (String(r.t).match(/\s+|\S+/g) || []).forEach((w) => {
-        meas.font = r.font; const ww = meas.measureText(w).width;
+        const ww = k.width(r.font, w);
         if (/^\s/.test(w)) { if (x > 0) x += ww; return; }
-        if (x > 0 && x + ww > maxW) { out.push([]); x = 0; }
-        out[out.length - 1].push({ ...r, t: w, x, w: ww }); x += ww;
+        if (x > 0 && x + ww > maxW) { ls.push([]); x = 0; }
+        ls[ls.length - 1].push({ ...r, t: w, x, w: ww }); x += ww;
       }));
-      return out;
-    }
-    // wrapped text from y down, left-aligned (or right): its height
-    function words(runs, left, maxW, lh, right) {
-      const ls = wrap(runs, maxW), top = y;
+      const top = k.y;
       ls.forEach((l, i) => {
         const end = l[l.length - 1], width = end ? end.x + end.w : 0, dx = right ? left + maxW - width : left, cy = top + i * lh + lh / 2;
-        l.forEach((r) => ops.push((c) => { c.globalAlpha = r.alpha || 1; c.font = r.font; c.fillStyle = r.color; c.fillText(r.t, dx + r.x, cy); }));
+        l.forEach((r) => k.ops.push((c) => { c.globalAlpha = r.alpha || 1; c.font = r.font; c.fillStyle = r.color; c.fillText(r.t, dx + r.x, cy); }));
       });
       return ls.length * lh;
-    }
-    function rounded(c, x, yy, w, h, r) {
-      c.beginPath(); c.moveTo(x + r, yy); c.arcTo(x + w, yy, x + w, yy + h, r); c.arcTo(x + w, yy + h, x, yy + h, r);
-      c.arcTo(x, yy + h, x, yy, r); c.arcTo(x, yy, x + w, yy, r); c.closePath();
-    }
-    function bubble(av, cx, cy) {
-      const s = getComputedStyle(av), bg = s.backgroundColor, fg = s.color, label = av.textContent;
-      ops.push((c) => {
-        c.globalAlpha = 1; c.fillStyle = bg; c.beginPath(); c.arc(cx, cy, 10, 0, Math.PI * 2); c.fill();
-        c.font = F(700, 7.5, disp); c.fillStyle = fg; c.textAlign = "center"; c.fillText(label, cx, cy + 0.5); c.textAlign = "left";
+    };
+    // a label on the left and an amount on the right, both on one line (the label wraps if it has to)
+    k.pair = (runs, value, font, lh, vcol, left = k.IX, width = k.IW) => {
+      const top = k.y, h = k.words(runs, left, width - k.width(font, value) - 12, lh);
+      k.y = top; k.words([{ t: value, font, color: vcol }], left, width, lh, true);
+      k.y = top + h + 6;
+    };
+    k.line = (solid, color = k.rule, left = k.IX, width = k.IW) => {
+      const sy = k.y + 4;
+      k.ops.push((c) => { c.globalAlpha = 1; c.strokeStyle = color; c.lineWidth = 1.5; if (!solid) c.setLineDash([4, 3]); c.beginPath(); c.moveTo(left, sy); c.lineTo(left + width, sy); c.stroke(); c.setLineDash([]); });
+      k.y += solid ? 16 : 14;
+    };
+    // the receipt's cut: a dashed line across the container, with a notch at each side
+    k.cut = () => {
+      const cy = k.y;
+      k.ops.push((c) => {
+        c.globalAlpha = 1; c.strokeStyle = k.rule; c.lineWidth = 1.5; c.setLineDash([4, 3]); c.beginPath(); c.moveTo(k.RX, cy); c.lineTo(k.RX + k.RW, cy); c.stroke(); c.setLineDash([]);
+        c.fillStyle = k.page; [k.RX, k.RX + k.RW].forEach((cx) => { c.beginPath(); c.arc(cx, cy, 10, 0, Math.PI * 2); c.fill(); });
       });
-    }
-
+      k.y += 16;
+    };
+    // a rounded container behind everything drawn between open() and its close(fill)
+    k.open = () => { const at = k.ops.length, top = k.y; return (fill) => {
+      const bottom = k.y;
+      k.ops.splice(at, 0, (c) => {
+        c.globalAlpha = 1; c.fillStyle = fill; c.beginPath(); const x = k.RX, w = k.RW, h = bottom - top, r = 20;
+        c.moveTo(x + r, top); c.arcTo(x + w, top, x + w, top + h, r); c.arcTo(x + w, top + h, x, top + h, r); c.arcTo(x, top + h, x, top, r); c.arcTo(x, top, x + w, top, r); c.closePath(); c.fill();
+      });
+    }; };
+    // someone's avatar, in their colour
+    k.av = (pid, cx, cy, rad = 10) => {
+      const n = avatarNode(pid); host.appendChild(n);
+      const s = getComputedStyle(n), bg = s.backgroundColor, fg = s.color; n.remove();
+      const label = avLabel(pid);
+      k.ops.push((c) => {
+        c.globalAlpha = 1; c.fillStyle = bg; c.beginPath(); c.arc(cx, cy, rad, 0, Math.PI * 2); c.fill();
+        c.font = F(700, rad * 0.75, 1); c.fillStyle = fg; c.textAlign = "center"; c.fillText(label, cx, cy + 0.5); c.textAlign = "left";
+      });
+    };
+    // the bill's name and a line under it, then the cut
+    k.head = (sub) => {
+      k.y += 18;
+      k.y += k.words([{ t: billName(state.meta), font: F(700, 18, 1), color: k.ink }], k.IX, k.IW, 23);
+      k.y += 3;
+      k.y += k.words([{ t: sub, font: F(600, 12), color: k.muted }], k.IX, k.IW, 16);
+      k.y += 16;
+      k.cut();
+    };
+    k.done = () => {
+      k.y += 6;
+      const foot = "Split with Splitter.ino", fw = k.width(F(500, 12), foot), fy = k.y + 8;
+      k.ops.push((c) => { c.globalAlpha = 1; c.font = F(500, 12); c.fillStyle = k.muted; c.fillText(foot, X + (CW - fw) / 2, fy); });
+      k.y += 16;
+      const H = k.y + P + M, S = 3, cv = document.createElement("canvas");
+      cv.width = W * S; cv.height = Math.ceil(H * S);
+      const c = cv.getContext("2d");
+      c.scale(S, S); c.textBaseline = "middle";
+      c.fillStyle = k.page; c.fillRect(0, 0, W, H);
+      k.ops.forEach((f) => f(c));
+      return cv;
+    };
+    return k;
+  }
+  const billDate = () => {
     const entry = bills().find((b) => b.id === currentId());
-    const date = new Date((entry && entry.at) || Date.now()).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
-    // the receipt's container, as in the app: the bill and whose it is, a dashed cut with notches, the items to the share
-    const surf = probe("backgroundColor", "var(--surface)"), RX = X - 8, RW = CW + 16, IX = X + 10, IW = CW - 20, at0 = ops.length, top0 = y;
-    y += 18;
-    y += words([{ t: billName(state.meta), font: F(700, 18, disp), color: ink }], IX, IW, 23);
-    y += 3;
-    y += words([{ t: personName(who) + " · " + date, font: F(600, 12), color: muted }], IX, IW, 16);
-    y += 16;
-    const cutY = y;
-    ops.push((c) => {
-      c.globalAlpha = 1; c.strokeStyle = rule; c.lineWidth = 1.5; c.setLineDash([4, 3]); c.beginPath(); c.moveTo(RX, cutY); c.lineTo(RX + RW, cutY); c.stroke(); c.setLineDash([]);
-      c.fillStyle = page; [RX, RX + RW].forEach((cx) => { c.beginPath(); c.arc(cx, cutY, 10, 0, Math.PI * 2); c.fill(); });
-    });
-    y += 16;
-    const rule2 = (solid) => {
-      const sy = y + 4;
-      ops.push((c) => { c.globalAlpha = 1; c.strokeStyle = rule; c.lineWidth = 1.5; if (!solid) c.setLineDash([4, 3]); c.beginPath(); c.moveTo(IX, sy); c.lineTo(IX + IW, sy); c.stroke(); c.setLineDash([]); });
-      y += solid ? 16 : 14;
-    };
-    const pair = (runs, value, font, lh, vcol) => {
-      meas.font = font;
-      const top = y, h = words(runs, IX, IW - meas.measureText(value).width - 12, lh);
-      y = top; words([{ t: value, font, color: vcol }], IX, IW, lh, true);
-      y = top + h + 6;
-    };
+    return new Date((entry && entry.at) || Date.now()).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  };
+
+  // The receipt: what's left to pay or collect and to or from whom, in Settle up's colours, then the receipt as it
+  // is in the app (its container, the cut, the items, how the share comes to what's left).
+  function receiptPicture(who) {
+    const grid = $("#receipt .lines");
+    if (!grid || !who) return null;
+    const k = drawKit(), r = last, net = r.net[who], F = k.F;
+    if (r.balanced) {
+      const by = r.payer[who], kind = by || net < 0 ? "owed" : net > 0 ? "owe" : "settled";
+      const probe = mk("div", "banner " + kind); $("#settleUp").appendChild(probe);
+      const bs = getComputedStyle(probe), bg = bs.backgroundColor, fg = bs.color; probe.remove();
+      const close = k.open();
+      k.y += 16;
+      k.y += k.words([{ t: by ? personName(by) + " pays" : net > 0 ? "To pay" : net < 0 ? "To receive" : "All square", font: F(600, 14), color: fg }], k.IX, k.IW, 19);
+      k.y += 2;
+      k.y += k.words([{ t: money(by ? net : net > 0 ? r.due[who] : Math.abs(net)), font: F(700, 40, 1), color: fg }], k.IX, k.IW, 44);
+      k.y += 8;
+      const rows = by ? [] : r.transfers.filter((t) => (net > 0 ? t.from : t.to) === who);
+      rows.forEach((t) => {
+        const other = net > 0 ? t.to : t.from, ty = k.y;
+        k.ops.push((c) => { c.globalAlpha = 0.15; c.fillStyle = fg; c.fillRect(k.IX, ty, k.IW, 1); });
+        k.y += 7;
+        const f = F(400, 15), line = k.y;
+        k.av(other, k.IX + 10, line + 10);
+        k.pair([{ t: (net > 0 ? "to " : "from ") + personName(other) + (net < 0 ? forWho(t.from, true) : ""), font: f, color: fg }], money(t.amt), F(700, 15, 1), 20, fg, k.IX + 28, k.IW - 28);
+        k.y += 1;
+      });
+      if (by) k.y += k.words([{ t: personName(who) + "’s share is in what " + personName(by) + " pays.", font: F(400, 14), color: fg }], k.IX, k.IW, 19);
+      k.y += 12;
+      close(bg);
+      k.y += 14;
+    }
+    const close = k.open();
+    k.head(personName(who) + " · " + billDate());
     const kids = Array.from(grid.children);
     for (let i = 0; i < kids.length; i++) {
-      const k = kids[i];
-      if (k.classList.contains("sep")) { rule2(k.classList.contains("solid")); continue; }
+      const el = kids[i];
+      if (el.classList.contains("sep")) { k.line(el.classList.contains("solid")); continue; }
       const v = kids[++i];
       if (!v) break;
-      const big = k.classList.contains("big"), strong = big || k.classList.contains("strong");
-      const font = F(strong ? 700 : 400, big ? 21 : 14, big ? disp : sans), lh = big ? 26 : 19, col = getComputedStyle(k).color;
-      pair(Array.from(k.childNodes).map((n) => ({ t: n.textContent, font, color: n.nodeType === 1 ? getComputedStyle(n).color : col })), v.textContent, font, lh, getComputedStyle(v).color);
+      const big = el.classList.contains("big"), strong = big || el.classList.contains("strong");
+      const font = F(strong ? 700 : 400, big ? 21 : 14, big ? 1 : 0), lh = big ? 26 : 19, col = getComputedStyle(el).color;
+      k.pair(Array.from(el.childNodes).map((n) => ({ t: n.textContent, font, color: n.nodeType === 1 ? getComputedStyle(n).color : col })), v.textContent, font, lh, getComputedStyle(v).color);
     }
-    // what's been paid towards the bill and what's left: the bill as it stood when it was locked, before anyone paid
-    // anyone back (so no Paid, and nobody else's payments)
-    const r = last, net = r.net[who];
-    if (r.balanced && (r.payLines[who].length || r.covers[who].length || r.payer[who])) {
-      const f = F(400, 14);
-      r.covers[who].forEach((c) => pair([{ t: "+ " + personName(c) + "’s share", font: f, color: muted }], money(r.net[c]), f, 19, ink));
-      r.payLines[who].forEach((p) => pair([{ t: "Paid" + (p.note ? " · " + p.note : ""), font: f, color: muted }], "−" + money(p.c), f, 19, ink));
-      rule2(true);
-      const end = r.payer[who] ? personName(r.payer[who]) + " pays" : net > 0 ? "To pay" : net < 0 ? "To receive" : "All square";
-      const fb = F(700, 21, disp);
-      pair([{ t: end, font: fb, color: ink }], money(r.payer[who] ? net : Math.abs(net > 0 ? r.due[who] : net)), fb, 26, ink);
-    }
-    y += 14;
-    const bottom0 = y;
-    ops.splice(at0, 0, (c) => { c.globalAlpha = 1; c.fillStyle = surf; rounded(c, RX, top0, RW, bottom0 - top0, 20); c.fill(); });
-    y += 6;
-    const foot = "Split with Splitter.ino";
-    meas.font = F(500, 12);
-    const fw = meas.measureText(foot).width, fy = y + 8;
-    ops.push((c) => { c.globalAlpha = 1; c.font = F(500, 12); c.fillStyle = muted; c.fillText(foot, X + (CW - fw) / 2, fy); });
-    y += 16;
-
-    const H = y + P + M, S = 3, cv = document.createElement("canvas");
-    cv.width = W * S; cv.height = Math.ceil(H * S);
-    const c = cv.getContext("2d");
-    c.scale(S, S); c.textBaseline = "middle";
-    c.fillStyle = page; c.fillRect(0, 0, W, H);
-    ops.forEach((f) => f(c));
-    return cv;
+    k.y += 14;
+    close(k.surf);
+    return k.done();
   }
-  // Share receipt: the picture to the share sheet (WhatsApp, Messages, Photos…). A computer that can't share it saves
-  // it instead, and if it can't be drawn at all, the receipt goes as text.
-  function shareReceipt() {
-    const who = receiptPerson();
+
+  // The summary, for the whole table: what each person's share is, then who pays whom.
+  function summaryPicture() {
+    const r = last || compute(), k = drawKit(), F = k.F;
+    let close = k.open();
+    k.head(r.people.length + (r.people.length === 1 ? " person" : " people") + " · " + billDate());
+    const f = F(400, 15);
+    r.people.forEach((p) => {
+      const line = k.y;
+      k.av(p.id, k.IX + 10, line + 10);
+      k.pair([{ t: personName(p.id), font: f, color: k.ink }], money(r.share[p.id]), f, 20, k.ink, k.IX + 28, k.IW - 28);
+      k.y += 2;
+    });
+    if (num(state.meta.service) > 0) {
+      k.line(false);
+      k.pair([{ t: "Service (" + num(state.meta.service) + "%) included", font: F(400, 14), color: k.muted }], "", F(400, 14), 19, k.muted);
+    }
+    k.line(true);
+    const fb = F(700, 21, 1);
+    k.pair([{ t: "Bill total", font: fb, color: k.ink }], money(r.totalC), fb, 26, k.ink);
+    k.y += 14;
+    close(k.surf);
+    if (r.balanced) {
+      k.y += 14;
+      close = k.open();
+      k.y += 18;
+      k.y += k.words([{ t: "Who pays whom", font: F(700, 18, 1), color: k.ink }], k.IX, k.IW, 23);
+      k.y += 10;
+      const to = [...new Set(r.transfers.map((t) => t.to))];
+      if (!to.length) k.y += k.words([{ t: "Nobody owes anybody.", font: F(400, 15), color: k.muted }], k.IX, k.IW, 20);
+      to.forEach((id, i) => {
+        if (i) k.line(false);
+        const ins = r.transfers.filter((t) => t.to === id), fb2 = F(700, 16, 1), line = k.y;
+        k.av(id, k.IX + 12, line + 12, 12);
+        k.y += 2;
+        k.pair([{ t: personName(id) + " gets", font: fb2, color: k.ink }], money(ins.reduce((s, t) => s + t.amt, 0)), fb2, 21, k.ink, k.IX + 32, k.IW - 32);
+        ins.forEach((t) => {
+          const l2 = k.y, fs = F(400, 14);
+          k.av(t.from, k.IX + 41, l2 + 9.5, 9);
+          k.pair([{ t: "from " + personName(t.from) + forWho(t.from, true), font: fs, color: k.ink }], money(t.amt), fs, 19, k.muted, k.IX + 56, k.IW - 56);
+        });
+      });
+      k.y += 14;
+      close(k.surf);
+    }
+    return k.done();
+  }
+
+  // A picture to the share sheet (WhatsApp, Messages, Photos…). A computer that can't share it saves it instead, and
+  // if it can't be drawn at all, it goes as text.
+  function sharePicture(draw, name, text, saved) {
     let file = null;
     try {
-      const cv = receiptPicture(who);
+      const cv = draw();
       if (cv) {
         const bin = atob(cv.toDataURL("image/png").split(",")[1]), bytes = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        const name = ("Receipt " + personName(who) + " " + String(state.meta.name || "")).trim().replace(/[^A-Za-z0-9 _-]+/g, "").replace(/\s+/g, "-");
-        file = new File([bytes], (name || "Receipt") + ".png", { type: "image/png" });
+        name = String(name).trim().replace(/[^A-Za-z0-9 _-]+/g, "").replace(/\s+/g, "-");
+        file = new File([bytes], (name || "Splitter") + ".png", { type: "image/png" });
       }
-    } catch (e) { note("receipt picture: " + (e && e.message)); }
+    } catch (e) { note("picture: " + (e && e.message)); }
     if (file && navigator.canShare && navigator.canShare({ files: [file] })) return navigator.share({ files: [file] }).catch(() => {});
     if (file && !(navigator.maxTouchPoints > 0)) {
       const url = URL.createObjectURL(file), a = document.createElement("a");
       a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
-      return toast("Receipt saved as a picture");
+      return toast(saved);
     }
-    return shareText(receiptText(who));
+    return shareText(text());
   }
+  function shareReceipt() {
+    const who = receiptPerson();
+    return sharePicture(() => receiptPicture(who), "Receipt " + personName(who) + " " + (state.meta.name || ""), () => receiptText(who), "Receipt saved as a picture");
+  }
+  const shareSummary = () => sharePicture(summaryPicture, "Summary " + (state.meta.name || ""), summaryText, "Summary saved as a picture");
 
   // "split 3 ways", or by shares when someone has more than one: "2 of 11 shares"
   function splitNote(l) { return l.of && l.of !== l.n ? l.w + " of " + l.of + " shares" : "split " + l.n + " ways"; }
@@ -3008,8 +3102,8 @@
     badge("split", checks(last).filter((c) => c.ok === false && !c.later).length);
     badge("payments", lockedTabs() ? last.transfers.filter((t) => !isPaid(t)).length : 0);   // locked: still to be paid back
     if (gt && me) {
-      const count = $("#itemsCount"), text = "Your share so far " + money(last.share[me] || 0);
-      if (count.textContent.startsWith("Your share") && count.textContent !== text) VV.pulse(count);
+      const n = last.net[me] || 0, count = $("#itemsCount"), text = (n < 0 ? "To receive" : "To pay") + " so far " + money(Math.abs(n));
+      if (/^To (pay|receive)/.test(count.textContent) && count.textContent !== text) VV.pulse(count);
       count.textContent = text;
     }
   }
@@ -3183,8 +3277,10 @@
         return;
       }
       case "unmarkPaid": {
-        const f = b.dataset.from, to = b.dataset.to, a = +b.dataset.amt;
-        setPaid(f, to, 0).then((ok) => ok !== false && toast("Marked as not paid", () => setPaid(f, to, a)));
+        const f = b.dataset.from, to = b.dataset.to, me = myself();
+        sheet({ title: (f === me ? "You haven't paid " : personName(f) + " hasn't paid ") + (to === me ? "you" : personName(to)) + "?",
+          buttons: [{ label: "Cancel", value: null }, { label: "Not paid", value: true, kind: "danger" }] })
+          .then((v) => v && setPaid(f, to, 0).then((ok) => ok !== false && toast("Marked as not paid")));
         return;
       }
       case "who": {   // the bubbles on an item: who's on it, in full
@@ -3337,7 +3433,7 @@
           "Yes, the bill says " + money(r.totalC)))) return;
         return write({ "meta/billTotal": amt(r.totalC) });
       }
-      case "share": return shareText(summaryText());
+      case "share": return shareSummary();
       case "shareReceipt": return shareReceipt();
       // pay for me (see payFor): the asker's phone writes { by }, the payer's adds ok
       case "askPayFor": {

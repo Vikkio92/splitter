@@ -149,6 +149,13 @@
       label.remove();
     } catch (e) {}
   }
+  // Every tap on something that acts ticks too, gently: a button, a link, a tab, a row that opens, a switch, a picker.
+  // Only a real tap (not a click from code), and only once however many of these it lands in.
+  document.addEventListener("click", (e) => {
+    if (!e.isTrusted || !e.target.closest) return;
+    const t = e.target.closest('button, a[href], summary, label, select, [role="button"], [role="tab"], input[type="checkbox"], input[type="radio"]');
+    if (t && !t.disabled) tick();
+  }, true);
 
   // ---------- floating tab bar: one pill that glides between tabs ----------
   // The apps keep marking the current tab with .on; the pill follows it with a gentle spring.
@@ -559,14 +566,14 @@
       held = false;
       x = e.clientX; y = e.clientY;
       el.classList.add("vv-holding");
-      timer = setTimeout(() => { held = true; el.classList.remove("vv-holding"); fn(e); }, ms);
+      timer = setTimeout(() => { held = true; el.classList.remove("vv-holding"); tick(); fn(e); }, ms);   // a held press ticks as it takes
     });
     el.addEventListener("pointermove", (e) => { if (Math.hypot(e.clientX - x, e.clientY - y) > 10) cancel(); });
     el.addEventListener("pointerup", cancel);
     el.addEventListener("pointercancel", cancel);
     el.addEventListener("pointerleave", cancel);
     el.addEventListener("click", (e) => { if (held) { e.preventDefault(); e.stopImmediatePropagation(); held = false; } }, true);
-    el.addEventListener("contextmenu", (e) => { e.preventDefault(); if (!held) { cancel(); fn(e); } });
+    el.addEventListener("contextmenu", (e) => { e.preventDefault(); if (!held) { cancel(); tick(); fn(e); } });
   }
 
   // ---------- press: a button that acts as the finger lifts ----------
