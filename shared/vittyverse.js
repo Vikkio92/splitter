@@ -152,10 +152,43 @@
   // Every tap on something that acts ticks too, gently: a button, a link, a tab, a row that opens, a switch, a picker.
   // Only a real tap (not a click from code), and only once however many of these it lands in.
   document.addEventListener("click", (e) => {
-    if (!e.isTrusted || !e.target.closest) return;
+    if (!e.isTrusted || !e.target.closest || e.target.closest("[data-vv-haptic]")) return;   // iPhone's own, below
     const t = e.target.closest('button, a[href], summary, label, select, [role="button"], [role="tab"], input[type="checkbox"], input[type="radio"]');
     if (t && !t.disabled) tick();
   }, true);
+  // Since iOS 26.5 an iPhone only ticks when a finger itself flips a switch: one flipped from code (tick() above) no
+  // longer does. So as a finger lands on a button, a tab or a row that opens, an invisible switch's label goes under it,
+  // inside that element: the tap lands on the label, the label flips its switch (the tick) and the tap goes on to the
+  // element as before. It's taken away as soon as the tap is done, or when the finger scrolls instead. A held press
+  // can't tick this way (no tap flips anything when the timer fires), and a link, picker or field isn't covered.
+  let pad = null, padTimer = 0;
+  const unpad = () => { clearTimeout(padTimer); if (pad) { pad.remove(); pad = null; } };
+  document.addEventListener("pointerdown", (e) => {
+    unpad();
+    if (e.pointerType !== "touch" || !e.isPrimary || navigator.vibrate || !e.target.closest) return;
+    const el = e.target.closest('button, summary, [role="button"], [role="tab"]');
+    if (!el || el.disabled) return;
+    const label = document.createElement("label"), sw = document.createElement("input");
+    label.setAttribute("data-vv-haptic", ""); label.setAttribute("aria-hidden", "true");
+    label.style.cssText = "position:absolute;left:0;top:0;width:48px;height:48px;margin:0;padding:0;border:0;z-index:2147483647;opacity:0;" +
+      "touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none";
+    sw.type = "checkbox"; sw.setAttribute("switch", ""); sw.tabIndex = -1; sw.setAttribute("aria-hidden", "true");
+    sw.style.cssText = "position:absolute;left:0;top:0;width:1px;height:1px;margin:0;opacity:0;visibility:hidden;pointer-events:none";
+    sw.addEventListener("click", (ev) => ev.stopPropagation());   // the element hears the tap once, from the label
+    label.addEventListener("click", () => {
+      // the label takes the tap's own default, so a row's summary is opened or closed here if it wasn't
+      const d = el.tagName === "SUMMARY" && el.parentElement && el.parentElement.tagName === "DETAILS" ? el.parentElement : null, was = d && d.open;
+      setTimeout(() => { if (d && d.open === was) d.open = !was; unpad(); }, 0);
+    });
+    label.appendChild(sw);
+    el.appendChild(label);
+    const r = label.getBoundingClientRect();   // where left:0, top:0 put it, so it can be centred under the finger
+    label.style.left = (e.clientX - r.left - 24) + "px";
+    label.style.top = (e.clientY - r.top - 24) + "px";
+    pad = label;
+  }, true);
+  document.addEventListener("pointercancel", unpad, true);
+  document.addEventListener("pointerup", () => { clearTimeout(padTimer); padTimer = setTimeout(unpad, 800); }, true);
 
   // ---------- floating tab bar: one pill that glides between tabs ----------
   // The apps keep marking the current tab with .on; the pill follows it with a gentle spring.
