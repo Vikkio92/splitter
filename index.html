@@ -853,6 +853,39 @@
     });
     return [num, den];
   }
+  // An item's bar, as the total's (.d-split, .d-names): a slice per person sized by w, yours in lime, each with their
+  // part and amount; a slice with no id is what's still unclaimed. Labels skip slices too thin to hold them.
+  function allocBar(parts, youMe = true) {
+    const whole = parts.reduce((t, p) => t + p.w, 0);
+    if (!whole) return "";
+    const me = myself(), cls = (p) => (!p.id ? "left" : p.me || (p.id === me && youMe) ? "me" : "");
+    const w = (p) => "flex:" + p.w + " 1 0";
+    return '<div class="d-split">' + parts.map((p) => '<i class="' + cls(p) + '" style="' + w(p) + '"></i>').join("") + "</div>" +
+      '<div class="d-names">' + parts.map((p) => '<span class="' + cls(p) + '" style="' + w(p) + '">' + (p.w / whole >= 0.13 ?
+        (!p.id ? "Unclaimed" : cls(p) === "me" && youMe ? "You" : esc(personName(p.id))) + (p.part ? " " + p.part : "") + "<b>" + money(p.c) + "</b>" : "") + "</span>").join("") + "</div>";
+  }
+  // Who's paying what of an item right now, for its bar: each person's part and amount, and what's left unclaimed.
+  function itemSplit(it) {
+    const unit = Math.round(price(it.price) * 100), q = qty(it.qty), out = [], me = myself();
+    const youFirst = (ids) => ids.filter((x) => x === me).concat(ids.filter((x) => x !== me));   // as in the shares sheet
+    if (single(it)) {
+      const who = youFirst(sharersOf(it)), wt = Object.fromEntries(who.map((x) => [x, shareOf(it, x)])), of = who.reduce((t, x) => t + wt[x], 0);
+      const c = who.length ? splitWeighted(unit, who, wt, {}) : {};
+      who.forEach((x) => out.push({ id: x, w: wt[x], part: who.length > 1 ? wt[x] + "/" + of : "", c: c[x] }));
+      if (!who.length) out.push({ id: null, w: 1, part: "", c: unit });
+      return out;
+    }
+    const c = {}, u = {};
+    let claimed = 0;
+    claimsOf(it).forEach((g) => {
+      claimed += g.n;
+      const part = splitPennies(Math.round(unit * g.n), g.who, {});
+      g.who.forEach((x) => { c[x] = (c[x] || 0) + part[x]; u[x] = (u[x] || 0) + g.n / g.who.length; });
+    });
+    youFirst(Object.keys(c)).forEach((x) => out.push({ id: x, w: u[x], part: portionText(portionOf(it, x)), c: c[x] }));
+    if (claimed < q) out.push({ id: null, w: q - claimed, part: String(q - claimed), c: (q - claimed) * unit });
+    return out;
+  }
   function portionText([num, den]) {
     if (!num) return "";
     if (den === 1) return String(num);
@@ -1002,13 +1035,9 @@
       const n = /^[0-9]{1,2}$/.test(String(t).trim()) ? Number(String(t).trim()) : null;
       if (n === null) return '<div class="sp"></div>';
       const all = (n ? [{ id: pid, n, me: true }] : []).concat(others), total = all.reduce((a, x) => a + x.n, 0);
-      const ids = all.map((x) => x.id), c = total ? splitWeighted(Math.round(cost), ids, Object.fromEntries(all.map((x) => [x.id, x.n])), {}) : {};
-      const w = (x) => "flex:" + x.n + " 1 0";
+      const c = total ? splitWeighted(Math.round(cost), all.map((x) => x.id), Object.fromEntries(all.map((x) => [x.id, x.n])), {}) : {};
       return '<div class="sp">' + (n ? "" : '<p class="sp-off">' + (self ? "You're off it" : esc(personName(pid)) + " is off it") + "</p>") +
-        (total ? '<div class="d-split">' + all.map((x) => '<i class="' + (x.me ? "me" : "") + '" style="' + w(x) + '"></i>').join("") + "</div>" +
-          '<div class="d-names">' + all.map((x) => '<span class="' + (x.me ? "me" : "") + '" style="' + w(x) + '">' +
-            (x.n / total >= 0.13 ? (x.me && self ? "You" : esc(personName(x.id))) + " " + x.n + "/" + total + "<b>" + money(c[x.id]) + "</b>" : "") + "</span>").join("") + "</div>" : "") +
-        "</div>";
+        allocBar(all.map((x) => ({ id: x.id, me: x.me, w: x.n, part: x.n + "/" + total, c: c[x.id] })), self) + "</div>";
     };
     const first = String(now > 1 ? now : 2);
     const asked = sheet({
@@ -2994,8 +3023,15 @@
       case "addMyMonzo": return editPayLinks(myself());
       case "payLink": return payLinkSheet(b.dataset.k, b.dataset.to, +b.dataset.amt);
       case "who": {   // the bubbles on an item: who's on it, in full
-        const ids = (b.dataset.who || "").split(",").filter((x) => state.people[x]);
-        return ids.length ? toast(namesList(ids)) : undefined;
+        const it = state.items[id];
+        if (!it) return;
+        if (!scanMode()) {   // bills from before claiming: just the names
+          const ids = (b.dataset.who || "").split(",").filter((x) => state.people[x]);
+          return ids.length ? toast(namesList(ids)) : undefined;
+        }
+        const name = String(it.name || "").trim() || "Item", q = qty(it.qty);
+        return sheet({ title: name, text: (q > 1 ? q + " × " + money(Math.round(price(it.price) * 100)) + " · " : "") + money(Math.round(price(it.price) * q * 100)),
+          body: '<div class="sp">' + allocBar(itemSplit(it)) + "</div>", buttons: [{ label: "Done", value: true, kind: "primary" }] });
       }
       case "unlink":
         if (!(await ask("Unlink " + personName(id) + "?", "The phone that picked this name is released, so the right person can pick it.", "Unlink"))) return;
