@@ -130,7 +130,6 @@
     <div class="btn-row" data-admin>
       <button class="btn add primary" id="addPayment"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add payment</button>
       <button class="btn add dark" id="paidAll"></button>
-      <button class="btn add dark" id="paidOther" hidden>Someone else</button>
     </div>
   </section>
 
@@ -2172,10 +2171,9 @@
     $("#peopleEmpty").hidden = people.length > 0;
     $("#peopleCount").textContent = people.length ? people.length + (people.length === 1 ? " person" : " people") + (peopleLocked ? " · confirmed" : "") : "";
     {
-      const pr = compute(), rest = (pr.billC !== null ? pr.billC : pr.totalC) - pr.paidTotal, meNow = myself();
-      $("#paidAll").textContent = meNow ? "I paid " + money(rest) : "Who paid " + money(rest) + "?";
-      $("#paidAll").hidden = !(rest > 0) || !canAdmin();   // all paid: nothing left to say who paid
-      $("#paidOther").hidden = !(meNow && rest > 0) || !canAdmin();
+      const pr = compute(), rest = (pr.billC !== null ? pr.billC : pr.totalC) - pr.paidTotal;
+      $("#paidAll").textContent = "Pay the rest";
+      $("#paidAll").hidden = !(rest > 0) || !canAdmin();
       $('[data-tab="payments"] > span').textContent = !state.meta.locked && !guestTabs() ? "Paid" : "Payments";
     }
     const myPerson = meId(), myRow = myself();
@@ -2235,7 +2233,7 @@
     doneBtn.classList.toggle("primary", !iAmDone);
     doneBtn.replaceChildren(...(iAmDone ? [mk("span", "tk"), "You're done"] : ["I'm done"]));
     syncList($("#items"), shown,
-      () => withHold(el('<div class="item"><div class="item-row">' +
+      () => withHold(el('<div class="item" data-vv-keep><div class="item-row">' +
         '<button class="claim" data-act="claim" data-vv-tick></button>' +
         '<input class="name" data-f="name" placeholder="What was it?" autocomplete="off" maxlength="60">' +
         '<span class="name-text"></span><span class="who"></span>' +
@@ -2829,7 +2827,7 @@
   }
 
   function checks(r) {
-    const admin = canAdmin(), scan = scanMode(), out = [];
+    const scan = scanMode(), out = [];
     const noPrice = sorted(state.items).filter((it) => !it.draft && (price(it.price) <= 0 || qty(it.qty) <= 0)).length;
     const drafts = Object.values(state.items).filter((it) => it.draft).length;
     out.push({ key: "bill", label: "Bill total", ok: r.billC !== null, todo: true, value: r.billC !== null ? money(r.billC) : "Not entered" });
@@ -2837,7 +2835,7 @@
     if (drafts) Object.assign(items, { ok: false, todo: true, note: drafts + (drafts === 1 ? " item" : " items") + " not confirmed yet" });
     else if (!r.totalC) Object.assign(items, { ok: false, todo: true, value: "No items yet" });
     else if (noPrice) Object.assign(items, { ok: false, todo: true, note: noPrice + (noPrice === 1 ? " item needs" : " items need") + " a price" });
-    else if (r.billC === null) Object.assign(items, { ok: null, action: admin && { act: "setTotal", label: "Enter" } });
+    else if (r.billC === null) items.ok = null;
     else if (r.billC === r.totalC) items.ok = true;
     else {
       const d = r.billC - r.totalC;
@@ -2858,7 +2856,7 @@
     if (payOpen) Object.assign(paid, { ok: false, todo: true, note: payOpen + (payOpen === 1 ? " payment" : " payments") + " not confirmed yet" });
     else if (!target) Object.assign(paid, { ok: false, todo: true, later: true });
     else if (rem === 0) paid.ok = true;
-    else if (rem > 0) Object.assign(paid, { ok: false, todo: true, note: money(rem) + " to go", action: admin && { act: "paidRest", label: myself() ? "I paid it" : "Who paid?" } });
+    else if (rem > 0) Object.assign(paid, { ok: false, todo: true, note: money(rem) + " to go", });
     else Object.assign(paid, { ok: false, note: money(-rem) + " too much" });
     out.push(paid);
     if (billId && scan) {
@@ -3229,8 +3227,6 @@
         write({ ["payments/" + id]: { personId: pm.personId, amount: String(pm.amount), note: String(pm.note || "").trim().slice(0, 40), order: pm.order || Date.now() } });
         return toast((was ? "Payment updated: " : "Payment added: ") + money(Math.round(num(pm.amount) * 100)) + " by " + personName(pm.personId));
       }
-      case "paidRest": return paidTheRest(myself() || null);
-      case "setTotal": return askBillTotal("Save");
       case "share": return shareSummary();
       case "shareReceipt": return shareReceipt();
       case "askPayFor": {
@@ -3413,8 +3409,7 @@
     });
     if (go) goTab("receipt");
   });
-  $("#paidAll").addEventListener("click", () => paidTheRest(myself() || null));
-  $("#paidOther").addEventListener("click", () => paidTheRest());
+  $("#paidAll").addEventListener("click", () => paidTheRest());
   async function paidTheRest(by) {
     const r = compute(), target = r.billC !== null ? r.billC : r.totalC, rem = target - r.paidTotal;
     if (!target) return info("Nothing to pay yet", "Type the bill total, or add the items first.");

@@ -521,7 +521,7 @@ html:where([data-app="splitter"]) { -webkit-text-size-adjust: 100%; }
 :where([data-app="splitter"]) .money input { padding-left: 24px; text-align: right; font: 600 17px var(--display-font); font-variant-numeric: tabular-nums; }
 :where([data-app="splitter"]) .money input:disabled { padding-left: 24px; }
 :where([data-app="splitter"]) .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-:where([data-app="splitter"]) .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px 4px 4px; border-radius: var(--r-full); font-size: 15px; font-weight: 500; background: var(--surface); border: 1.5px solid transparent; color: var(--muted); }
+:where([data-app="splitter"]) .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px 4px 4px; border-radius: var(--r); font-size: 15px; font-weight: 500; background: var(--surface); border: 1.5px solid transparent; color: var(--muted); }
 :where([data-app="splitter"]) .chip .av { opacity: .45; }
 :where([data-app="splitter"]) .chip.on .av { opacity: 1; }
 :where([data-app="splitter"]) .chip.all { padding: 4px 12px; color: var(--muted); font-weight: 600; }
@@ -817,6 +817,8 @@ html:where([data-app="splitter"]).sheet-open, html:where([data-app="splitter"]).
 :where([data-app="splitter"]) .prow input { font-size: 17px; }
 :where([data-app="splitter"]) .prow input:not(:disabled) { background: var(--surface); padding: 0 12px; height: 34px; }
 :where([data-app="splitter"]) .prow input:disabled { background: none; padding-left: 0; }
+:where([data-app="splitter"]) .prow [data-act="monzo"] { width: 116px; padding-left: 0; padding-right: 0; flex: none; }
+:where([data-app="splitter"]) .prow [data-act="monzo"].on { color: var(--text); }
 :where([data-app="splitter"]) .bill-row.on { box-shadow: none; }
 :where([data-app="splitter"]) .item.locked { background: none; border-radius: 0; padding: 12px 0; margin: 0 !important; border-bottom: 1px solid var(--line); }
 :where([data-app="splitter"]) .item.locked.missing, :where([data-app="splitter"]) .item.locked.unassigned { outline: 0; }

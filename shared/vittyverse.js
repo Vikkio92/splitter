@@ -299,9 +299,12 @@
 
   // ---------- the field you're typing in stays above the keyboard ----------
   // iPhone scrolls a focused field into view only as far as the page can scroll, so near the foot of a short page
-  // (a name just added in Splitter) the keyboard covers it. While the keyboard is up and covering the field, the page
-  // gets that much room at its foot and the field is brought up to the top third of what's left. Sheets fit
-  // themselves to the keyboard, so fields in them are left alone.
+  // (an item just added in Splitter) the keyboard covers it. While the keyboard is up and covering the field, the page
+  // gets that much room at its foot and moves up only as far as shows the field (or the whole row it's in, if the row
+  // is marked data-vv-keep: an item's Confirm sits under its name). It doesn't move again while that's in view, and it
+  // doesn't drop back when the keyboard goes: the room stays for as long as the page is scrolled into it, and is given
+  // up as the page is scrolled back, so adding one thing after another doesn't bounce the page up and down. Sheets
+  // fit themselves to the keyboard, so fields in them are left alone.
   (function () {
     const vv = window.visualViewport;
     if (!vv) return;
@@ -311,19 +314,34 @@
     let t = 0;
     const typing = (el) => el && el.matches && el.matches("input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), textarea") &&
       !el.closest(".sheet, .vv-sheet, .scrim, #modal, dialog");
+    const keyboard = () => innerHeight - vv.height;
+    const up = () => typing(document.activeElement) && keyboard() >= 120;
+    // keep only the room the page is scrolled into
+    const trim = () => {
+      if (!room.isConnected) return;
+      const h = room.offsetHeight, need = Math.min(h, Math.ceil(scrollY + innerHeight - (document.documentElement.scrollHeight - h)));
+      if (need <= 0) { room.remove(); room.style.height = "0"; }
+      else if (need < h) room.style.height = need + "px";
+    };
     const fit = () => {
-      const el = document.activeElement, kb = innerHeight - vv.height;
-      if (!typing(el) || kb < 120) { if (room.isConnected && !typing(el)) { room.remove(); room.style.height = "0"; } return; }
-      const r = el.getBoundingClientRect(), bottom = vv.offsetTop + vv.height;
-      if (r.bottom <= bottom - 16 && r.top >= vv.offsetTop + 60) return;
-      if (!room.isConnected) document.body.appendChild(room);
-      room.style.height = kb + "px";
-      scrollBy({ top: r.top - (vv.offsetTop + vv.height * 0.3), behavior: "smooth" });
+      if (!up()) return trim();
+      const el = document.activeElement, box = el.closest("[data-vv-keep]") || el;
+      const top = vv.offsetTop + 60, bottom = vv.offsetTop + vv.height - 12;
+      const r = el.getBoundingClientRect(), b = box.getBoundingClientRect();
+      // up by as little as shows it all (the field itself never under the header), or down to the field
+      const by = b.bottom > bottom ? Math.min(b.bottom - bottom, r.top - top) : r.top < top ? r.top - top : 0;
+      if (Math.abs(by) < 2) return;
+      if (by > 0) {
+        if (!room.isConnected) document.body.appendChild(room);
+        if (room.offsetHeight < keyboard()) room.style.height = keyboard() + "px";
+      }
+      scrollBy({ top: by, behavior: "smooth" });
     };
     const later = () => { clearTimeout(t); t = setTimeout(fit, 320); };
     vv.addEventListener("resize", later);
     document.addEventListener("focusin", later);
-    document.addEventListener("focusout", () => { clearTimeout(t); t = setTimeout(() => { if (!typing(document.activeElement)) { room.remove(); room.style.height = "0"; } }, 400); });
+    document.addEventListener("focusout", () => { clearTimeout(t); t = setTimeout(fit, 400); });
+    addEventListener("scroll", () => { if (room.isConnected && !up()) trim(); }, { passive: true });
   })();
 
   // ---------- sheets swipe down to close ----------
