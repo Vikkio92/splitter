@@ -2,6 +2,7 @@
   --bg: #f2f2f7;
   --surface: #ffffff;
   --surface-2: #f2f2f7;
+  --surface-on-tint: #ffffff;
   --fill: rgba(118, 118, 128, 0.12);
   --text: #1c1c1e;
   --muted: #6c6c70;
@@ -40,7 +41,7 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #050504; --surface: #2a2b25; --surface-2: #3a3b34; --fill: #2a2b25; --text: #ffffff; --muted: #a3a59c;
+    --bg: #050504; --surface: #2a2b25; --surface-2: #3a3b34; --surface-on-tint: #3a3b34; --fill: #2a2b25; --text: #ffffff; --muted: #a3a59c;
     --line: rgba(240, 245, 215, 0.1); --on-accent: #000000; --key: #ffffff; --on-key: #000000;
     --graphite: #57594f; --faint: #6e7068; --bar: #0d0d0b; --bar-line: rgba(240, 245, 215, 0.14); --tab-idle: #7d7f77; --tab-wash: color-mix(in srgb, var(--accent) 13%, transparent);
     --display: var(--accent); --on-display: #0b0b0c; --display-muted: rgba(11, 11, 12, 0.6); --display-track: rgba(11, 11, 12, 0.15);
@@ -53,7 +54,7 @@
   }
 }
 :root[data-theme="dark"] {
-  --bg: #050504; --surface: #2a2b25; --surface-2: #3a3b34; --fill: #2a2b25; --text: #ffffff; --muted: #a3a59c;
+  --bg: #050504; --surface: #2a2b25; --surface-2: #3a3b34; --surface-on-tint: #3a3b34; --fill: #2a2b25; --text: #ffffff; --muted: #a3a59c;
   --line: rgba(240, 245, 215, 0.1); --on-accent: #000000; --key: #ffffff; --on-key: #000000;
     --graphite: #57594f; --faint: #6e7068; --bar: #0d0d0b; --bar-line: rgba(240, 245, 215, 0.14); --tab-idle: #7d7f77; --tab-wash: color-mix(in srgb, var(--accent) 13%, transparent);
   --display: var(--accent); --on-display: #0b0b0c; --display-muted: rgba(11, 11, 12, 0.6); --display-track: rgba(11, 11, 12, 0.15);
@@ -585,7 +586,9 @@ html:where([data-app="splitter"]) { -webkit-text-size-adjust: 100%; }
 :where([data-app="splitter"]) .banner .to { display: flex; align-items: center; gap: 8px; font-size: 15px; padding: 6px 0; border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent); }
 :where([data-app="splitter"]) .banner .to b { margin-left: auto; font-family: var(--display-font); font-variant-numeric: tabular-nums; }
 :where([data-app="splitter"]) .banner.owe { background: var(--owe-bg); color: var(--owe); }
-:where([data-app="splitter"]) .btn.pay { width: 100%; margin: 8px 0 4px; background: var(--key); color: var(--on-key); text-decoration: none; }
+:where([data-app="splitter"]) .banner .btn.pay { background: var(--key); color: var(--on-key); text-decoration: none; }
+:where([data-app="splitter"]) .banner .to-acts { display: flex; gap: 6px; flex: none; }
+:where([data-app="splitter"]) .banner .to-acts .btn.small { min-height: 30px; padding: 4px 12px; font-size: 14px; }
 :where([data-app="splitter"]) .btn.pay.revolut { background: var(--key); color: var(--on-key); }
 :where([data-app="splitter"]) .pay-note { font-size: 12px; opacity: .8; margin: 0 2px 6px; }
 :where([data-app="splitter"]) .banner.pf-req { background: var(--surface); color: var(--text); outline: 1.5px solid var(--owe); outline-offset: -1.5px; }
@@ -597,7 +600,6 @@ html:where([data-app="splitter"]) { -webkit-text-size-adjust: 100%; }
 :where([data-app="splitter"]) .banner .to b { flex: none; padding-left: 4px; }
 :where([data-app="splitter"]) .banner .to .pf-for { flex: 1 0 100%; padding-left: 28px; white-space: normal; }
 :where([data-app="splitter"]) .btn.pf-yes { background: var(--owe); color: #fff; }
-:where([data-app="splitter"]) .btn.pf-ask { width: 100%; margin-top: 8px; }
 :where([data-app="splitter"]) .pf-wait { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; padding: 8px 0 0; margin-top: 4px; border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent); }
 :where([data-app="splitter"]) .btn-row { display: flex; gap: 8px; margin-top: 12px; }
 :where([data-app="splitter"]) .btn-row .btn.add { margin-top: 0; flex: 1 1 0; min-width: 0; padding-left: 10px; padding-right: 10px; gap: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
@@ -914,9 +916,9 @@ html:where([data-app="splitter"]).sheet-open, html:where([data-app="splitter"]).
 :where([data-app="splitter"]) .d-names span.left.tight b { position: absolute; right: 0; top: 0; }
 :where([data-app="splitter"]) select.cur-pick { width: auto; min-height: 0; padding: 4px 28px 4px 10px; font: 600 16px var(--display-font); background-color: var(--surface); background-position: right 8px center; background-size: 14px; border-radius: var(--r); }
 :where([data-app="splitter"]) select.cur-pick:disabled { opacity: 1; background-image: none; padding-right: 10px; }
-:where([data-app="splitter"]) .btn.paid-btn { width: 100%; margin: 8px 0 4px; }
-:where([data-app="splitter"]) .banner .btn.dark { background: var(--surface); color: var(--text); }
-:where([data-app="splitter"]) .banner .btn.pf-ask { background: var(--surface); color: var(--text); }
+:where([data-app="splitter"]) .banner > .btn.paid-btn, :where([data-app="splitter"]) .banner > .btn.pf-ask { margin: 8px 8px 0 0; }
+:where([data-app="splitter"]) .banner .btn.dark { background: var(--surface-on-tint); color: var(--text); }
+:where([data-app="splitter"]) .banner .btn.pf-ask { background: var(--surface-on-tint); color: var(--text); }
 :where([data-app="splitter"]) .banner.paid .amt { opacity: .55; }
 :where([data-app="splitter"]) .xg-from > span:not(.av), :where([data-app="splitter"]) .banner .to > span:not(.av) { display: inline-flex; align-items: center; gap: 8px; }
 :where([data-app="splitter"]) .banner .to .badge.accent { background: var(--accent); color: var(--on-accent); }
