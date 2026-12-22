@@ -2373,9 +2373,10 @@
       const mineN = me && units[me] && units[me].n > 0 ? units[me].n : 0;
       const box = row.querySelector('[data-act="claim"]');
       const part = me ? portionOf(it, me) : [0, 1], partText = portionText(part);
-      // the admin's view of an item that's all claimed by others: a grey tick, so it reads as done (tapping still shares it)
-      const taken = !part[0] && canAdmin() && !open && price(it.price) > 0 && q > 0 && claimed === q;
-      if (taken) box.innerHTML = ICON.check; else box.textContent = partText;
+      // an item that's all claimed by others: a filled grey box, so it reads as done (tapping still shares it); yours is
+      // lime, and one nobody has yet is an empty box
+      const taken = !part[0] && !open && price(it.price) > 0 && q > 0 && claimed === q;
+      box.textContent = partText;
       box.classList.toggle("on", part[0] > 0);
       box.classList.toggle("taken", taken);
       box.classList.toggle("frac", partText.length > 2);
@@ -2383,7 +2384,7 @@
       box.setAttribute("aria-label", part[0] ? "Your share: " + partText + ", tap to change" : taken ? "Claimed by others. Tap if you shared this" : one && claimed ? "Tap if you shared this" : "Tap if you had this");
       row.classList.toggle("ok", !open && price(it.price) > 0 && q > 0 && claimed === q);
       row.classList.toggle("unassigned", claimed > q);
-      row.classList.toggle("missing", !open && claimed < q);   // still to be claimed: outlined
+      row.classList.toggle("missing", !open && claimed < q);   // still to be claimed: an empty box
       const leftText = claimed > q ? claimed - q + " too many" : q > 1 && left > 0 ? left + " left" : "";
       row.querySelector(".units-left").textContent = open ? leftText : "";
       // everyone who has a share: the claimers and whoever they're splitting with
@@ -2800,11 +2801,13 @@
     const admin = canAdmin(), scan = scanMode(), out = [];
     const noPrice = sorted(state.items).filter((it) => !it.draft && (price(it.price) <= 0 || qty(it.qty) <= 0)).length;
     const drafts = Object.values(state.items).filter((it) => it.draft).length;
-    out.push({ key: "bill", label: "Bill total", ok: r.billC !== null, value: r.billC !== null ? money(r.billC) : "Not entered" });
+    // ok: true is done; false with todo is still to do (an empty box), and with later too it has no row of its own
+    // (nothing to claim before there are items); false alone is something that doesn't add up (orange)
+    out.push({ key: "bill", label: "Bill total", ok: r.billC !== null, todo: true, value: r.billC !== null ? money(r.billC) : "Not entered" });
     const items = { key: "items", label: "Items total", value: money(r.totalC) };
-    if (drafts) Object.assign(items, { ok: false, note: drafts + (drafts === 1 ? " item" : " items") + " not confirmed yet" });
-    else if (!r.totalC) Object.assign(items, { ok: false, value: "No items yet" });
-    else if (noPrice) Object.assign(items, { ok: false, note: noPrice + (noPrice === 1 ? " item needs" : " items need") + " a price" });
+    if (drafts) Object.assign(items, { ok: false, todo: true, note: drafts + (drafts === 1 ? " item" : " items") + " not confirmed yet" });
+    else if (!r.totalC) Object.assign(items, { ok: false, todo: true, value: "No items yet" });
+    else if (noPrice) Object.assign(items, { ok: false, todo: true, note: noPrice + (noPrice === 1 ? " item needs" : " items need") + " a price" });
     else if (r.billC === null) Object.assign(items, { ok: null, action: admin && { act: "setTotal", label: "Set bill = total" } });
     else if (r.billC === r.totalC) items.ok = true;
     else {
@@ -2815,9 +2818,9 @@
     // In scan mode people claim items themselves, so whether everything's been claimed is worth tracking.
     if (scan) {
       const who = { key: "items", label: "Claimed" };
-      if (!r.totalC) Object.assign(who, { ok: null, value: "–" });
+      if (!r.totalC) Object.assign(who, { ok: false, todo: true, later: true, value: "–" });
       else if (r.over.length) Object.assign(who, { ok: false, value: r.over.length + " over", note: "claimed more than ordered" });
-      else if (r.unassignedC) Object.assign(who, { ok: false, value: money(r.unassignedC), note: "not claimed yet" });
+      else if (r.unassignedC) Object.assign(who, { ok: false, todo: true, value: money(r.unassignedC), note: "not claimed yet" });
       else Object.assign(who, { ok: true, value: "Everything" });
       out.push(who);
     }
@@ -2825,17 +2828,17 @@
     const target = r.billC !== null ? r.billC : r.totalC, rem = target - r.paidTotal, me = myself();
     const paid = { key: "paid", label: "Payments total", value: money(r.paidTotal) };
     const payOpen = Object.keys(payDrafts).length;
-    if (payOpen) Object.assign(paid, { ok: false, note: payOpen + (payOpen === 1 ? " payment" : " payments") + " not confirmed yet" });
-    else if (!target) paid.ok = null;
+    if (payOpen) Object.assign(paid, { ok: false, todo: true, note: payOpen + (payOpen === 1 ? " payment" : " payments") + " not confirmed yet" });
+    else if (!target) Object.assign(paid, { ok: false, todo: true, later: true });
     else if (rem === 0) paid.ok = true;
-    else if (rem > 0) Object.assign(paid, { ok: false, note: money(rem) + " to go", action: admin && { act: "paidRest", label: "Pay the rest" } });
+    else if (rem > 0) Object.assign(paid, { ok: false, todo: true, note: money(rem) + " to go", action: admin && { act: "paidRest", label: "Pay the rest" } });
     else Object.assign(paid, { ok: false, note: money(-rem) + " too much" });
     out.push(paid);
     // Who's said I'm done (everyone but you): worth knowing before locking, but nothing to fix.
     if (billId && scan) {
       const others = r.people.filter((p) => p.id !== me), notYet = others.filter((p) => !state.done[p.id]).map((p) => p.id);
       if (others.length) out.push({ key: "items", label: "Done", value: others.length - notYet.length + " of " + others.length,
-        ok: notYet.length ? null : true, note: notYet.length ? "Not yet: " + namesList(notYet) : "" });
+        ok: !notYet.length, todo: true, later: true, note: notYet.length ? "Not yet: " + namesList(notYet) : "" });
     }
     return out;
   }
@@ -2843,13 +2846,13 @@
     const box = $("#checks");
     box.hidden = !loaded || !!state.meta.locked || (!!billId && !isAdmin);
     if (box.hidden) return;
-    const list = checks(last), toFix = list.filter((c) => c.ok === false).length;
+    const list = checks(last), bad = (c) => c.ok === false && !c.todo, toFix = list.filter(bad).length, toDo = list.filter((c) => c.ok === false && c.todo).length;
     const short = { "Bill total": "Total", "Items total": "Items", "Claimed": "Claimed", "Payments total": "Paid", "Done": "Done" };
-    const mark = (c) => c.ok === true ? ICON.check : c.ok === false ? "!" : "";
-    const fixes = list.filter((c) => c.ok === false || c.action);
-    setHTML(box, '<div class="card-head"><h2>Checklist</h2><span class="count">' + (toFix ? toFix + " to fix" : "All good") + "</span></div>" +
-      '<div class="ticks">' + list.map((c) => '<div class="tick ' + (c.ok === true ? "ok" : c.ok === null ? "na" : "bad") + '" data-go="' + c.key + '" role="button" tabindex="0"><span class="tk">' + mark(c) + "</span><small>" + esc(short[c.label] || c.label) + "</small></div>").join("") + "</div>" +
-      fixes.map((c) => '<div class="check bad' + (c.action ? "" : " noact") + '" data-go="' + c.key + '" role="button" tabindex="0">' +
+    const mark = (c) => c.ok === true ? ICON.check : bad(c) ? "!" : "";
+    const fixes = list.filter((c) => (c.ok === false && !c.later) || c.action);
+    setHTML(box, '<div class="card-head"><h2>Checklist</h2><span class="count">' + ([toFix ? toFix + " to fix" : "", toDo ? toDo + " to do" : ""].filter(Boolean).join(" · ") || "All good") + "</span></div>" +
+      '<div class="ticks">' + list.map((c) => '<div class="tick ' + (c.ok === true ? "ok" : bad(c) ? "bad" : "todo") + '" data-go="' + c.key + '" role="button" tabindex="0"><span class="tk">' + mark(c) + "</span><small>" + esc(short[c.label] || c.label) + "</small></div>").join("") + "</div>" +
+      fixes.map((c) => '<div class="check ' + (bad(c) ? "bad" : "todo") + (c.action ? "" : " noact") + '" data-go="' + c.key + '" role="button" tabindex="0">' +
         '<span class="cl">' + esc(c.label) + "</span>" + '<span class="cv">' + esc(c.value) + (c.note ? "<small>" + esc(c.note) + "</small>" : "") + "</span>" +
         (c.action ? '<span class="cact"><button class="btn small dark" data-act="' + c.action.act + '">' + esc(c.action.label) + "</button></span>" : "") + "</div>").join("") + idleNote());
   }
@@ -2873,7 +2876,7 @@
     }
     const badge = (t, n) => { const b = $('#tabs [data-tab="' + t + '"] .tab-badge'); b.hidden = !tabs || gt || !n; b.textContent = n || ""; };
     badge("food", scanMode() ? last.unclaimed.length : 0);
-    badge("split", checks(last).filter((c) => c.ok === false).length);
+    badge("split", checks(last).filter((c) => c.ok === false && !c.later).length);
     if (gt && me) {
       const count = $("#itemsCount"), text = "Your share so far " + money(last.share[me] || 0);
       if (count.textContent.startsWith("Your share") && count.textContent !== text) VV.pulse(count);
@@ -2931,7 +2934,7 @@
         g.from.map((t) => '<div class="xg-from' + (t.from === me ? " me" : "") + '">' + avatar(t.from, true) + "<span>" + (t.from === me ? "You" : esc(personName(t.from))) + "</span><b>" + money(t.amt) + "</b>" + forWho(t.from) + "</div>").join("") +
         "</div>").join("");   // forWho: "(for Mathilde and Michael)", a line of its own, under
     }
-    const canLock = canAdmin() && !state.meta.locked, toFix = checks(r).filter((c) => c.ok === false).length;
+    const canLock = canAdmin() && !state.meta.locked, toFix = checks(r).filter((c) => c.ok === false && !c.later).length;
     h += '<div class="actions"><button class="btn dark" data-act="share">' + ICON.share + "Summary</button>" +
       (canLock ? '<button class="btn dark" data-act="lock">' + ICON.lock + "Lock bill" + (toFix ? " (" + toFix + " to fix)" : "") + "</button>" : "") + "</div>";
     box.innerHTML = h;
@@ -3213,7 +3216,7 @@
       }
       case "lock": {
         const r = last, rem = r.assignedC - r.paidTotal;
-        const bad = checks(r).filter((c) => c.ok === false);
+        const bad = checks(r).filter((c) => c.ok === false && !c.later);
         // A missing bill total on its own gets the "Set bill = total" popup below; anything else, see the checklist.
         if (bad.length && !(bad.length === 1 && bad[0].key === "bill")) {
           goTab("split");
