@@ -245,6 +245,12 @@ button.badge { border: 0; font-family: inherit; line-height: inherit; cursor: po
 .checkrow .box svg { width: 16px; height: 16px; stroke-width: 3; visibility: hidden; }
 .checkrow.on .box svg { visibility: visible; }
 .toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 14px); transform: translate(-50%, -8px); background: var(--glass-thick); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); border: 0; box-shadow: var(--glass-shadow); color: var(--text); padding: 10px 16px; border-radius: 999px; font-size: 14px; font-weight: 600; opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none; z-index: 60; width: max-content; max-width: calc(100% - 32px); text-align: center; display: flex; align-items: center; gap: 10px; }
+[data-tip] { position: relative; cursor: pointer; -webkit-touch-callout: none; }
+[data-tip]::after { content: ""; position: absolute; inset: -8px -4px; }
+.vv-tip { position: fixed; z-index: 70; left: 0; top: 0; padding: 7px 11px; border-radius: 10px; background: var(--text); color: var(--bg); font-size: 13px; font-weight: 600; line-height: 1.2; white-space: nowrap; pointer-events: none; opacity: 0; transform: translateY(3px); transition: opacity .15s, transform .15s; }
+.vv-tip.show { opacity: 1; transform: none; }
+.bill-row:active:has([data-tip]:active) { transform: none; }
+@media (prefers-reduced-motion: reduce) { .vv-tip { transition: none; transform: none; } }
 .toast.show { opacity: 1; transform: translate(-50%, 0); animation: drop .2s ease; }
 .toast.has-undo { pointer-events: auto; padding-right: 6px; }
 .toast button { background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: 13px; padding: 5px 12px; border-radius: 999px; }
@@ -805,18 +811,16 @@ html:where([data-app="splitter"]).sheet-open, html:where([data-app="splitter"]).
 :where([data-app="splitter"]) input, :where([data-app="splitter"]) select { border-radius: var(--r); }
 :where([data-app="splitter"]) .bill-row { background: none; border-radius: 0; padding: 12px 0; margin: 0 !important; border-bottom: 1px solid var(--line); }
 :where([data-app="splitter"]) .bill-row .bill-ico { background: var(--surface); }
-:where([data-app="splitter"]) .bill-facts, :where([data-app="splitter"]) .bill-facts > span { display: flex; align-items: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
-:where([data-app="splitter"]) .bill-facts { gap: 10px; margin-top: 3px; }
-:where([data-app="splitter"]) .bill-txt:has(> .bill-facts) { min-width: 118px; }
-:where([data-app="splitter"]) .bill-facts > span { gap: 4px; }
-:where([data-app="splitter"]) .bill-facts svg.i { width: 16px; height: 16px; }
-:where([data-app="splitter"]) .bill-stand { flex: 0 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; max-width: 48%; }
-:where([data-app="splitter"]) .bill-stand b { font: 600 17px/1.2 var(--display-font); font-variant-numeric: tabular-nums; }
-:where([data-app="splitter"]) .bill-stand b:empty { display: none; }
-:where([data-app="splitter"]) .bill-stand small { display: block; color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-:where([data-app="splitter"]) .bill-stand:is(.owe, .owed) small::before { content: ""; display: inline-block; margin-right: 6px; vertical-align: 1px; width: 7px; height: 7px; border-radius: 50%; background: var(--owe); }
-:where([data-app="splitter"]) .bill-stand.owed small::before { background: var(--owed); }
-:where([data-app="splitter"]) .bill-stand.owe { color: inherit; }
+:where([data-app="splitter"]) .bill-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+:where([data-app="splitter"]) .bill-line + .bill-line { margin-top: 3px; }
+:where([data-app="splitter"]) .bill-line > b { min-width: 0; }
+:where([data-app="splitter"]) .bill-fact { flex: none; display: flex; align-items: center; gap: 4px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+:where([data-app="splitter"]) .bill-fact svg.i { width: 16px; height: 16px; }
+:where([data-app="splitter"]) .bill-amt { flex: none; margin-left: auto; padding-left: 4px; font: 600 17px/1.2 var(--display-font); font-variant-numeric: tabular-nums; }
+:where([data-app="splitter"]) .st-owed .bill-amt { color: var(--owed); }
+:where([data-app="splitter"]) .bill-note { min-width: 0; margin-left: auto; padding-left: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:where([data-app="splitter"]) :is(.st-owe, .st-owed) .bill-note::before { content: ""; display: inline-block; margin-right: 6px; vertical-align: 1px; width: 7px; height: 7px; border-radius: 50%; background: var(--owe); }
+:where([data-app="splitter"]) .st-owed .bill-note::before { background: var(--owed); }
 :where([data-app="splitter"]) .count { font-size: 15px; color: var(--muted); }
 :where([data-app="splitter"]) .tiles { gap: 0 20px; }
 :where([data-app="splitter"]) .tile { background: none; border-radius: 0; padding: 12px 0 10px; border-bottom: 1px solid var(--line); }

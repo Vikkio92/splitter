@@ -8,6 +8,7 @@
 //   as you go, like the tab bars in Apple's own apps.
 // - Every bottom sheet (.sheet) swipes down to close, in every app.
 // - A list row can carry one action (Delete, say) that a swipe to the left uncovers: VV.swipe(row, label, fn).
+// - An icon can say what it means: data-tip="Locked" on it shows that over it when it's tapped (or pointed at).
 // - A button pressed over and over (play and pause) acts as the finger lifts, not on the late click: VV.press(el, fn).
 // - Copying (VV.copy(text)) works with one tap everywhere, even where the clipboard API is refused.
 // - Opening an app shows its splash (.vv-splash: the icon's mark on the icon's colour, the name and its line) for
@@ -453,6 +454,40 @@
     return wrap;
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", pills); else pills();
+
+  // ---------- what an icon means ----------
+  // Anything with data-tip="..." shows that in a small label over it when tapped, or pointed at with a mouse. The tap is
+  // the icon's alone: the row it's in doesn't open. Another tap anywhere, a scroll or two seconds puts it away.
+  (function tips() {
+    let tip = null, on = null, timer = 0, down = null;
+    const hide = () => { if (!on) return; on = null; clearTimeout(timer); tip.classList.remove("show"); };
+    function show(el, stay) {
+      if (!tip) { tip = document.createElement("div"); tip.className = "vv-tip"; tip.setAttribute("role", "tooltip"); }
+      if (!tip.isConnected) document.body.append(tip);
+      on = el;
+      tip.textContent = el.dataset.tip;
+      const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight, over = r.top - h - 8;
+      tip.style.left = Math.round(Math.min(Math.max(r.left + r.width / 2 - w / 2, 8), document.documentElement.clientWidth - w - 8)) + "px";
+      tip.style.top = Math.round(over < 8 ? r.bottom + 8 : over) + "px";
+      tip.classList.add("show");
+      clearTimeout(timer);
+      if (!stay) timer = setTimeout(hide, 2000);
+    }
+    const at = (e) => e.target.closest && e.target.closest("[data-tip]");
+    document.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY }; if (on && at(e) !== on) hide(); }, true);
+    document.addEventListener("click", (e) => {
+      const el = at(e), from = down;
+      down = null;   // a click with no press of its own (a screen reader's) isn't measured against an old one
+      if (!el || opened || (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 8)) return;   // the end of a swipe, or a tap closing a swiped row
+      e.preventDefault();
+      e.stopPropagation();
+      if (on === el && e.pointerType !== "mouse") hide(); else show(el);
+    }, true);
+    document.addEventListener("pointerover", (e) => { const el = e.pointerType === "mouse" && at(e); if (el && el !== on) show(el, true); });
+    document.addEventListener("pointerout", (e) => { if (e.pointerType === "mouse" && on && at(e) === on && !on.contains(e.relatedTarget)) hide(); });
+    document.addEventListener("scroll", hide, { capture: true, passive: true });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") hide(); });
+  })();
 
   // ---------- light or dark ----------
   // One setting for the whole suite ("vittyverse-theme": "light" or "dark", or absent to follow the device). Each page's

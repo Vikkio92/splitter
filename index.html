@@ -567,14 +567,14 @@
 
   function billRows(cur) {
     return bills().map((b) => {
-      const fact = (icon, label, text) => '<span role="img" aria-label="' + label + '" title="' + label + '">' + icon + esc(text || "") + "</span>";
+      const fact = (icon, label, text) => '<span class="bill-fact" role="img" aria-label="' + label + '" data-tip="' + label + '">' + icon + esc(text || "") + "</span>";
       const st = b.stand && typeof b.stand === "object" ? b.stand : null, ends = expiresIn(b), kind = b.kind === "local" ? ["phone", "Only on this phone"] : b.kind === "offline" ? ["offline", "Offline copy"] : ["users", "Shared bill"];
       return '<div class="bill-row' + (b.id === cur ? " on" : "") + '" data-pick="' + esc(b.id) + '" role="button" tabindex="0">' +
-        '<span class="bill-ico" role="img" aria-label="' + kind[1] + '" title="' + kind[1] + '">' + ICON[kind[0]] + "</span>" +
-        '<span class="bill-txt"><b>' + esc(billName(b)) + "</b><small class=\"bill-facts\">" +
+        '<span class="bill-ico" role="img" aria-label="' + kind[1] + '" data-tip="' + kind[1] + '">' + ICON[kind[0]] + "</span>" +
+        '<span class="bill-txt' + (st ? " st-" + esc(st.k) : "") + '"><span class="bill-line"><b>' + esc(billName(b)) + "</b>" +
           (b.role === "guest" ? fact(ICON.user, "Guest") : fact(ICON.key, "Admin")) + (b.locked ? fact(ICON.lock, "Locked") : fact(ICON.lockOpen, "Open")) +
-          fact(ICON.clock, ends.long, ends.short) + "</small></span>" +
-        (st ? '<span class="bill-stand ' + esc(st.k) + '"><b>' + esc(st.amt || "") + "</b><small>" + esc(st.note) + "</small></span>" : "") + "</div>";
+          (st && st.amt ? '<span class="bill-amt">' + esc(st.amt) + "</span>" : "") + '</span><small class="bill-line">' + fact(ICON.clock, ends.long, ends.short) +
+          (st ? '<span class="bill-note">' + esc(st.note) + "</span>" : "") + "</small></span></div>";
     }).join("");
   }
   function swipeBills(box, del) {
