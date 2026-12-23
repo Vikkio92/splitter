@@ -805,11 +805,16 @@ html:where([data-app="splitter"]).sheet-open, html:where([data-app="splitter"]).
 :where([data-app="splitter"]) input, :where([data-app="splitter"]) select { border-radius: var(--r); }
 :where([data-app="splitter"]) .bill-row { background: none; border-radius: 0; padding: 12px 0; margin: 0 !important; border-bottom: 1px solid var(--line); }
 :where([data-app="splitter"]) .bill-row .bill-ico { background: var(--surface); }
-:where([data-app="splitter"]) .bill-stand { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; max-width: 48%; }
+:where([data-app="splitter"]) .bill-facts, :where([data-app="splitter"]) .bill-facts > span { display: flex; align-items: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
+:where([data-app="splitter"]) .bill-facts { gap: 10px; margin-top: 3px; }
+:where([data-app="splitter"]) .bill-txt:has(> .bill-facts) { min-width: 118px; }
+:where([data-app="splitter"]) .bill-facts > span { gap: 4px; }
+:where([data-app="splitter"]) .bill-facts svg.i { width: 16px; height: 16px; }
+:where([data-app="splitter"]) .bill-stand { flex: 0 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; max-width: 48%; }
 :where([data-app="splitter"]) .bill-stand b { font: 600 17px/1.2 var(--display-font); font-variant-numeric: tabular-nums; }
 :where([data-app="splitter"]) .bill-stand b:empty { display: none; }
-:where([data-app="splitter"]) .bill-stand small { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-:where([data-app="splitter"]) .bill-stand:is(.owe, .owed) small::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--owe); }
+:where([data-app="splitter"]) .bill-stand small { display: block; color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+:where([data-app="splitter"]) .bill-stand:is(.owe, .owed) small::before { content: ""; display: inline-block; margin-right: 6px; vertical-align: 1px; width: 7px; height: 7px; border-radius: 50%; background: var(--owe); }
 :where([data-app="splitter"]) .bill-stand.owed small::before { background: var(--owed); }
 :where([data-app="splitter"]) .bill-stand.owe { color: inherit; }
 :where([data-app="splitter"]) .count { font-size: 15px; color: var(--muted); }
